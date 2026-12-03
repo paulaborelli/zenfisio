@@ -1692,6 +1692,8 @@ var MAPA_NOMES_CANONICOS = {
   'bianca': 'Bianca da Silva de Araujo',
   'camila': 'Camila De Oliveira',
   'andressa': 'Andressa Freitas Lopes',
+  'victor': 'Victor Brutti',
+  'victor brutti': 'Victor Brutti',
   'cledison': 'Cledison Eduardo Fritzen'
 };
 function _baseNome(s) {
@@ -1700,6 +1702,8 @@ function _baseNome(s) {
 function nomeCanonico(s) {
   const base = _baseNome(s);
   if (MAPA_NOMES_CANONICOS[base]) return MAPA_NOMES_CANONICOS[base];
+  // "Victor", "Victor Brutti" e o nome completo do cadastro (ex.: "Victor Brutti <sobrenomes>") são a mesma pessoa.
+  if (base.indexOf('victor brutti ') === 0) return 'Victor Brutti';
   // Rede de segurança: nome com UMA palavra só (como vem de PDFs/equipes — ex.: "Andressa") que bate com o
   // primeiro nome de UMA ÚNICA pessoa cadastrada → usa o nome completo dela. Assim uma pessoa nova no PDF
   // não vira uma linha separada no Dashboard (perdendo UpSell/Churn/etc.). Se houver 2+ pessoas com o mesmo
@@ -2928,6 +2932,7 @@ const MAPA_DEPARTAMENTO_POR_PESSOA = {
   'Rômulo Provenci Gonçalves': '🔧 Produto & Desenvolvimento',
   'Taiz Gizele Richter': '🤝 CS e Suporte',
   'Thainan Feistel': '🔧 Produto & Desenvolvimento',
+  'Victor Brutti': '🔧 Produto & Desenvolvimento',
   'Viviane Da Cunha Dos Santos': '🤝 CS e Suporte'
 };
 const ORDEM_DEPARTAMENTOS_REAIS = ['📣 Marketing', '💼 Vendas / Comercial', '🤝 CS e Suporte', '🔧 Produto & Desenvolvimento', '🏢 Administrativo', '❓ Outros / não mapeado'];

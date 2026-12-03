@@ -2852,27 +2852,49 @@ function irParaDashboardDoMes() {
   });
 }
 
+// Total de cada área = soma do que foi efetivamente DIVIDIDO entre as pessoas (os valores por pessoa salvos),
+// que é o que será pago — e não o "pool" calculado. Os dois só diferem quando algo não foi distribuído
+// (ex.: % da equipe somando menos de 100) ou quando houve valor manual por pessoa. Nesses casos o card mostra
+// o pool calculado ao lado. Sem detalhe por pessoa salvo (meses antigos), usa o pool como antes.
+function somarValores(lista) { return (lista || []).reduce((s, p) => s + (Number(p.valor) || 0), 0); }
 function totalAreaMes(mes, tipo) {
   if (tipo === 'mrr') {
     const linhas = (todosHistoricos.mrr?.fechamentos||[]).filter(x => x.mesReferencia === mes);
     if (linhas.length === 0) return { nivel:'—', pool:0, mrrValor:0 };
     const f = linhas[linhas.length-1];
-    const poolProduto = (todosHistoricos.mrr.detalhePorMes[mes]||[]).reduce((s,p)=>s+(Number(p.valor)||0),0);
+    const detProduto = todosHistoricos.mrr.detalhePorMes?.[mes] || [];
+    const detGeral = todosHistoricos.mrr.bonusGeralPorMes?.[mes] || [];
+    const poolProduto = somarValores(detProduto);
     const poolGeral = (Number(f.valorPorPessoa)||0) * (Number(f.numPessoas)||0);
-    return { nivel: f.nivel, pool: poolProduto + poolGeral, mrrValor: Number(f.mrrValor)||0 };
+    const pago = poolProduto + somarValores(detGeral);
+    const temDetalhe = detProduto.length > 0 || detGeral.length > 0;
+    return { nivel: f.nivel, pool: temDetalhe ? pago : poolProduto + poolGeral, poolCalculado: poolProduto + poolGeral, mrrValor: Number(f.mrrValor)||0 };
+  }
+  // Por KPI: se há valores por pessoa salvos, o total é a soma deles; se não (dados antigos), usa o pool do KPI.
+  const detalheArea = (tipo === 'desafio' ? todosHistoricos.vendas : todosHistoricos[tipo])?.detalhe || {};
+  function somarArea(regs) {
+    let pago = 0, calc = 0; const vistos = {};
+    regs.forEach(r => {
+      const poolKpi = Number(r.pool) || 0; calc += poolKpi;
+      const det = detalheArea[mes + '|' + r.nomeKpi];
+      if (Array.isArray(det) && det.length > 0) {
+        if (!vistos[r.nomeKpi]) { vistos[r.nomeKpi] = true; pago += somarValores(det); }
+      } else pago += poolKpi;
+    });
+    return { pago, calc };
   }
   if (tipo === 'desafio') {
     const regs = (todosHistoricos.vendas?.registros||[]).filter(r => r.mesReferencia === mes && ehKpiDesafio(r.nomeKpi));
     const nivelDesafio = regs.map(r => r.nivel).filter(n => n && n.indexOf('sem ') !== 0).join(' + ');
-    return { nivel: nivelDesafio || 'Desafio extra', pool: regs.reduce((s,r)=>s+(Number(r.pool)||0),0), existe: regs.length > 0 };
+    const t = somarArea(regs);
+    return { nivel: nivelDesafio || 'Desafio extra', pool: t.pago, poolCalculado: t.calc, existe: regs.length > 0 };
   }
-  const mapa = { marketing: todosHistoricos.marketing, vendas: todosHistoricos.vendas, cs: todosHistoricos.cs, pd: todosHistoricos.pd };
-  const dados = mapa[tipo];
   // O "Desafio extra" é salvo na área Vendas, mas aparece como card próprio — não entra no total de Vendas.
+  const dados = todosHistoricos[tipo];
   const linhas = (dados?.registros||[]).filter(r => r.mesReferencia === mes && !ehKpiDesafio(r.nomeKpi));
-  const pool = linhas.reduce((s,r)=>s+(Number(r.pool)||0),0);
   const niveisUnicos = [...new Set(linhas.map(r=>r.nivel).filter(n=>n && n!=='Nenhum' && n!=='N/A'))];
-  return { nivel: niveisUnicos.length ? niveisUnicos.join(' / ') : 'Nenhum', pool };
+  const t = somarArea(linhas);
+  return { nivel: niveisUnicos.length ? niveisUnicos.join(' / ') : 'Nenhum', pool: t.pago, poolCalculado: t.calc };
 }
 
 function agregarPorPessoaMes(mes) {
@@ -2991,6 +3013,7 @@ function renderDashboardMes(mes) {
       <div class="dash-card-nivel">${t.nivel}</div>
       <div class="dash-card-valor">${fmtBRL(t.pool)}</div>
       ${t.mrrValor !== undefined ? `<div class="hint" style="margin-top:6px;">MRR realizado: ${fmtBRL(t.mrrValor)}</div>` : ''}
+      ${(t.poolCalculado !== undefined && Math.abs(t.poolCalculado - t.pool) > 0.009) ? `<div class="hint" style="margin-top:6px;" title="Soma dos valores por pessoa salvos (o que será pago) difere do pool calculado do KPI — por % da equipe que não soma 100 ou por valor digitado na mão.">Pool calculado: ${fmtBRL(t.poolCalculado)}</div>` : ''}
     </div>`).join('');
 
   if (typeof Chart !== 'undefined') {

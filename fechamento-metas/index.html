@@ -1197,6 +1197,29 @@ function recalcular(forcar) {
   if (Math.abs(totalPercentual - 100) < 0.01) { badge.textContent = 'OK'; badge.className = 'badge ok'; }
   else { badge.textContent = 'Deveria somar 100%'; badge.className = 'badge erro'; }
 }
+// O que o último "salvar MRR" enviou — usado para conferir, depois de recarregar o histórico, se a planilha
+// realmente gravou esses valores (e avisar se o servidor disse "ok" mas o histórico continua com outro valor).
+let ultimoSalvoMrr = null;
+function conferirMrrSalvo() {
+  if (!ultimoSalvoMrr) return '';
+  const { mes, produto, geral } = ultimoSalvoMrr;
+  const hist = todosHistoricos.mrr || {};
+  const problemas = [];
+  function comparar(enviados, gravados, rotulo) {
+    (enviados || []).forEach(e => {
+      const chave = normalizarNomeMatch(e.nome);
+      const g = (gravados || []).filter(x => normalizarNomeMatch(x.nome) === chave);
+      if (g.length === 0) { problemas.push(`${e.nome} (${rotulo}) não aparece no histórico`); return; }
+      const soma = g.reduce((t, x) => t + (Number(x.valor) || 0), 0);
+      if (Math.abs(soma - (Number(e.valor) || 0)) > 0.01) problemas.push(`${e.nome} (${rotulo}): enviado ${fmtBRL(e.valor)}, histórico mostra ${fmtBRL(soma)}${g.length > 1 ? ' em ' + g.length + ' linhas' : ''}`);
+    });
+  }
+  comparar(produto, hist.detalhePorMes?.[mes], 'Produto');
+  comparar(geral, hist.bonusGeralPorMes?.[mes], 'Bônus geral');
+  if (problemas.length === 0) return '';
+  const lista = problemas.slice(0, 6).join('; ') + (problemas.length > 6 ? ` (+${problemas.length - 6})` : '');
+  return `o histórico de ${mes} não confere com o que foi enviado — ${lista}. Não confie no Dashboard até resolver; me avise.`;
+}
 async function salvarFechamento(recarregarHistorico) {
   if (recarregarHistorico === undefined) recarregarHistorico = true;
   const mesReferencia = document.getElementById('mes-referencia-global').value.trim();
@@ -1240,10 +1263,19 @@ async function salvarFechamento(recarregarHistorico) {
     produtoDev: colaboradoresProduto.map(c => ({ nome: c.nome, percentual: c.percentual, valor: valorEfetivo(c, poolProduto * (c.percentual / 100)) }))
   };
   btn.disabled = true; btn.textContent = 'Salvando...';
+  ultimoSalvoMrr = { mes: mesReferencia, produto: payload.produtoDev, geral: payload.bonusGeralPessoas };
   try {
     const r = await fetch(SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ acao: 'salvarFechamentoMetas', user: usuarioAtual, pass: senhaAtual, payload }) });
     const data = await r.json();
-    if (data.ok) { statusDiv.className = 'status-msg ok'; statusDiv.textContent = 'Fechamento salvo com sucesso!'; if (recarregarHistorico) carregarTodosHistoricos(); }
+    if (data.ok) {
+      statusDiv.className = 'status-msg ok'; statusDiv.textContent = 'Fechamento salvo com sucesso!';
+      if (recarregarHistorico) {
+        // Confere se o histórico devolvido pela planilha realmente tem os valores que acabamos de enviar.
+        await carregarTodosHistoricos();
+        const aviso = conferirMrrSalvo();
+        if (aviso) { statusDiv.className = 'status-msg erro'; statusDiv.textContent = '⚠️ O servidor respondeu "ok", mas ' + aviso; }
+      }
+    }
     else { statusDiv.className = 'status-msg erro'; statusDiv.textContent = 'Erro ao salvar: ' + data.erro; }
   } catch(e) { statusDiv.className = 'status-msg erro'; statusDiv.textContent = 'Erro ao salvar: ' + e.message; }
   btn.disabled = false; btn.textContent = 'Salvar fechamento do mês';
@@ -2820,11 +2852,19 @@ async function salvarMesInteiro() {
   try {
     // false = não recarrega o histórico inteiro depois de cada área (seria 5 recargas
     // completas à toa); recarregamos só UMA vez no final, junto com a ida pro Dashboard.
-    await salvarFechamento(false);
-    await salvarMarketing(false);
-    await salvarVendas(false);
-    await salvarCS(false);
-    await salvarPD(false);
+    const etapas = [
+      ['MRR', salvarFechamento, 'status-salvar'], ['Marketing', salvarMarketing, 'status-salvar-mkt'], ['Vendas', salvarVendas, 'status-salvar-vendas'],
+      ['CS e Suporte', salvarCS, 'status-salvar-cs'], ['P&D', salvarPD, 'status-salvar-pd']
+    ];
+    for (const [nomeArea, fn, idStatus] of etapas) {
+      await fn(false);
+      const st = document.getElementById(idStatus);
+      if (st && /\berro\b/.test(st.className)) {
+        statusEl.className = 'status-msg erro';
+        statusEl.textContent = `Parou em ${nomeArea}: ${st.textContent} (as áreas anteriores já foram gravadas; as seguintes NÃO foram salvas).`;
+        return;
+      }
+    }
     statusEl.className = 'status-msg ok';
     statusEl.textContent = '✅ Mês inteiro salvo (MRR, Marketing, Vendas, CS e P&D)! Abrindo o Dashboard...';
     irParaDashboardDoMes();
@@ -2843,7 +2883,9 @@ function irParaDashboardDoMes() {
   overlay.textContent = 'Carregando Dashboard...';
   document.body.appendChild(overlay);
   carregarTodosHistoricos().then(() => {
+    const avisoMrr = conferirMrrSalvo();
     selecionarMes(mes);
+    if (avisoMrr) setTimeout(() => alert('⚠️ Atenção: ' + avisoMrr), 300);
     window.scrollTo({top:0, behavior:'smooth'});
     overlay.remove();
   }).catch((e) => {

@@ -178,6 +178,19 @@ header { background: var(--accent); color: #fff; padding: 16px 28px; display: fl
       <div class="chart-wrap alto"><canvas id="chart-pessoas"></canvas></div>
       <table class="produto-table" style="margin-top:20px;"><thead><tr><th>Pessoa</th><th>Total recebido no mês</th></tr></thead><tbody id="dashboard-tabela-pessoas"></tbody></table>
     </div>
+    <div class="card" id="card-desafio">
+      <h2>🎯 Desafio extra do mês</h2>
+      <div class="hint" style="margin-bottom:14px;">Use quando, no meio do mês, foi proposto um extra pra motivar a equipe (ex.: "+15% na bonificação individual e R$ 100,00 pra cada pessoa se o MRR fechar positivo"). Ele é calculado em cima do que <strong>já está salvo neste mês</strong> e salvo em linhas separadas ("Desafio extra"), que entram no total de cada pessoa e no histórico. Pode ser refeito quantas vezes precisar (substitui o anterior); pra cancelar, salve com % e valor zerados.</div>
+      <div class="field-row" style="flex-wrap:wrap;">
+        <div class="field" style="min-width:200px;"><label>Acréscimo (%) sobre as bonificações</label><input type="text" id="desafio-perc" placeholder="Ex: 15" oninput="desafioRender()"/></div>
+        <div class="field" style="min-width:200px;"><label>Valor fixo por pessoa (R$)</label><input type="text" id="desafio-fixo" placeholder="Ex: 100,00" oninput="desafioRender()"/></div>
+      </div>
+      <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;margin:4px 0 14px;"><input type="checkbox" id="desafio-incluir-mrr" style="margin-top:3px;" onchange="desafioRender()"/><span>Incluir o bônus de <strong>MRR</strong> (Bônus geral e Produto) na base do % — como foi feito em outubro. <em>Desmarcado</em> = o % incide só sobre as demais bonificações (a partir de novembro).</span></label>
+      <button class="btn-secundario" type="button" onclick="desafioCalcular()">🔄 Recarregar dados salvos e recalcular</button>
+      <div id="desafio-previa"></div>
+      <button class="btn-primario" type="button" id="btn-salvar-desafio" onclick="desafioSalvar()">Salvar desafio deste mês</button>
+      <div class="status-msg" id="status-salvar-desafio"></div>
+    </div>
     <div class="card">
       <h2>Pagamentos por colaborador (todos, por departamento)</h2>
       <div class="hint" style="margin-bottom:16px;">Use esta lista para os pagamentos — traz todo mundo, não só os 10 do gráfico acima.</div>
@@ -2480,6 +2493,141 @@ function renderMesesNav() {
   nav.innerHTML = pillNovo + pillsMeses;
 }
 
+// ══════════════════════ DESAFIO EXTRA DO MÊS ══════════════════════
+// Extra proposto no meio do mês pra motivar a equipe: "+N% nas bonificações" e/ou "R$ X por pessoa".
+// Calculado em cima do que JÁ está salvo no histórico do mês (por isso fica no Dashboard do mês) e salvo
+// como dois KPIs separados na área Vendas do histórico — "Desafio extra — acréscimo %" e "Desafio extra —
+// valor fixo" — com uma linha por pessoa. Assim o Dashboard soma tudo no total da pessoa, mostra cada parte
+// no detalhe e os valores originais de cada KPI continuam intactos.
+const KPI_DESAFIO_PERC = 'Desafio extra — acréscimo %';
+const KPI_DESAFIO_FIXO = 'Desafio extra — valor fixo';
+function ehKpiDesafio(nomeKpi) { return String(nomeKpi || '').indexOf('Desafio extra') === 0; }
+let desafioLinhas = [];
+let desafioExcluidos = new Set();
+
+function desafioParametros() {
+  return {
+    perc: parseNumeroBR(document.getElementById('desafio-perc').value),
+    fixo: parseValorBR(document.getElementById('desafio-fixo').value),
+    incluirMrr: document.getElementById('desafio-incluir-mrr').checked
+  };
+}
+// Base de cada pessoa = soma do que ela recebe no mês, SEM contar o próprio desafio. O MRR (Bônus geral e
+// Produto) só entra na base se incluirMrr; mas conta pra saber quem "tem bonificação no mês" (recebe o fixo).
+function desafioBasePorPessoa(mes, incluirMrr) {
+  const pessoas = {};
+  function add(nome, valor, ehMrr) {
+    const chave = normalizarNomeMatch(nome); if (!chave) return;
+    if (!pessoas[chave]) pessoas[chave] = { chave, nome: nomeCanonico(nome), base: 0, total: 0 };
+    const v = Number(valor) || 0;
+    pessoas[chave].total += v;
+    if (!ehMrr || incluirMrr) pessoas[chave].base += v;
+  }
+  (todosHistoricos.mrr?.detalhePorMes?.[mes] || []).forEach(p => add(p.nome, p.valor, true));
+  (todosHistoricos.mrr?.bonusGeralPorMes?.[mes] || []).forEach(p => add(p.nome, p.valor, true));
+  ['marketing','vendas','cs','pd'].forEach(area => {
+    const detalhe = todosHistoricos[area]?.detalhe || {};
+    Object.keys(detalhe).forEach(chave => {
+      if (chave.indexOf(mes + '|') !== 0) return;
+      if (ehKpiDesafio(chave.slice((mes + '|').length))) return;
+      (detalhe[chave] || []).forEach(p => add(p.nome, p.valor, false));
+    });
+  });
+  return Object.values(pessoas).filter(p => p.total > 0).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+}
+function desafioAlternarPessoa(chave, incluir) {
+  if (incluir) desafioExcluidos.delete(chave); else desafioExcluidos.add(chave);
+  desafioRender();
+}
+function desafioRender() {
+  const el = document.getElementById('desafio-previa'); if (!el || !mesAtivo) return;
+  const { perc, fixo, incluirMrr } = desafioParametros();
+  const base = desafioBasePorPessoa(mesAtivo, incluirMrr);
+  desafioLinhas = base.map(p => {
+    const incluir = !desafioExcluidos.has(p.chave);
+    const extraPerc = incluir ? arredondarCentavos(p.base * perc / 100) : 0;
+    const extraFixo = incluir ? arredondarCentavos(fixo) : 0;
+    return Object.assign({}, p, { incluir, extraPerc, extraFixo, extra: arredondarCentavos(extraPerc + extraFixo) });
+  });
+  if (!base.length) { el.innerHTML = '<div class="hint" style="margin:12px 0;">Ainda não há bonificações salvas neste mês — salve as áreas do mês antes de calcular o desafio.</div>'; return; }
+  if (perc <= 0 && fixo <= 0) { el.innerHTML = '<div class="hint" style="margin:12px 0;">Preencha o % e/ou o valor fixo pra ver o cálculo por pessoa.</div>'; return; }
+  const somaPerc = desafioLinhas.reduce((s, l) => s + l.extraPerc, 0), somaFixo = desafioLinhas.reduce((s, l) => s + l.extraFixo, 0);
+  const somaBase = desafioLinhas.reduce((s, l) => s + (l.incluir ? l.base : 0), 0);
+  el.innerHTML = `<div style="overflow-x:auto;margin:14px 0;"><table class="produto-table" style="min-width:560px;">
+    <thead><tr><th style="width:36px;"></th><th>Pessoa</th><th class="num" style="text-align:right;">Base do %${incluirMrr ? ' (com MRR)' : ' (sem MRR)'}</th><th style="text-align:right;">+ Acréscimo ${String(perc).replace('.', ',')}%</th><th style="text-align:right;">+ Valor fixo</th><th style="text-align:right;">= Extra</th></tr></thead>
+    <tbody>${desafioLinhas.map(l => `<tr style="${l.incluir ? '' : 'opacity:.45;'}"><td class="check"><input type="checkbox" ${l.incluir ? 'checked' : ''} title="Desmarque pra tirar esta pessoa do desafio" onchange="desafioAlternarPessoa('${l.chave.replace(/'/g, "\\'")}', this.checked)"/></td><td>${l.nome}</td><td style="text-align:right;">${fmtBRL(l.base)}</td><td style="text-align:right;">${fmtBRL(l.extraPerc)}</td><td style="text-align:right;">${fmtBRL(l.extraFixo)}</td><td style="text-align:right;"><strong>${fmtBRL(l.extra)}</strong></td></tr>`).join('')}
+    <tr><td></td><td><strong>Total</strong></td><td style="text-align:right;"><strong>${fmtBRL(somaBase)}</strong></td><td style="text-align:right;"><strong>${fmtBRL(somaPerc)}</strong></td><td style="text-align:right;"><strong>${fmtBRL(somaFixo)}</strong></td><td style="text-align:right;"><strong>${fmtBRL(somaPerc + somaFixo)}</strong></td></tr></tbody></table></div>`;
+}
+async function desafioCalcular() {
+  if (!mesAtivo) return;
+  const st = document.getElementById('status-salvar-desafio');
+  st.className = 'status-msg ok'; st.style.display = 'block'; st.textContent = 'Recarregando os dados salvos...';
+  await carregarTodosHistoricos();
+  st.style.display = 'none';
+  desafioRender();
+}
+// Reabre o card pro mês selecionado: se já havia um desafio salvo, recupera %, valor fixo, se incluía MRR e
+// quem ficou de fora; senão deixa tudo em branco.
+function desafioIniciar(mes) {
+  const set = (id, v) => { const e = document.getElementById(id); if (e) e.value = v; };
+  set('desafio-perc', ''); set('desafio-fixo', ''); document.getElementById('desafio-incluir-mrr').checked = false;
+  desafioExcluidos = new Set();
+  const st = document.getElementById('status-salvar-desafio'); if (st) st.style.display = 'none';
+  const regs = (todosHistoricos.vendas?.registros || []).filter(r => r.mesReferencia === mes);
+  const regPerc = regs.find(r => r.nomeKpi === KPI_DESAFIO_PERC), regFixo = regs.find(r => r.nomeKpi === KPI_DESAFIO_FIXO);
+  const detPerc = todosHistoricos.vendas?.detalhe?.[mes + '|' + KPI_DESAFIO_PERC] || [];
+  const detFixo = todosHistoricos.vendas?.detalhe?.[mes + '|' + KPI_DESAFIO_FIXO] || [];
+  if (regPerc || regFixo) {
+    const perc = regPerc ? Number(regPerc.percTotal) || 0 : 0;
+    const fixo = detFixo.reduce((m, d) => Math.max(m, Number(d.valor) || 0), 0);
+    if (perc > 0) set('desafio-perc', String(perc).replace('.', ','));
+    if (fixo > 0) set('desafio-fixo', fmtNumeroBR(fixo));
+    document.getElementById('desafio-incluir-mrr').checked = /com MRR/.test(String((regPerc && regPerc.nivel) || ''));
+    // quem foi salvo com tudo zerado (e há alguém com valor) = ficou de fora do desafio
+    const valoresPorChave = {};
+    detPerc.concat(detFixo).forEach(d => { const k = normalizarNomeMatch(d.nome); valoresPorChave[k] = (valoresPorChave[k] || 0) + (Number(d.valor) || 0); });
+    if (Object.values(valoresPorChave).some(v => v > 0)) Object.keys(valoresPorChave).forEach(k => { if (!(valoresPorChave[k] > 0)) desafioExcluidos.add(k); });
+  }
+  desafioRender();
+}
+function desafioKpisVendasJaSalvos(mes) {
+  return (todosHistoricos.vendas?.registros || []).filter(r => r.mesReferencia === mes && !ehKpiDesafio(r.nomeKpi)).map(r => ({
+    nomeKpi: r.nomeKpi, nivel: r.nivel, percTotal: Number(r.percTotal) || 0, pool: Number(r.pool) || 0,
+    equipe: (todosHistoricos.vendas?.detalhe?.[mes + '|' + r.nomeKpi] || []).map(d => ({ nome: d.nome, percentual: Number(d.percentual) || 0, valor: Number(d.valor) || 0 }))
+  }));
+}
+async function desafioSalvar() {
+  const mes = mesAtivo; const st = document.getElementById('status-salvar-desafio'); const btn = document.getElementById('btn-salvar-desafio');
+  st.style.display = 'block';
+  const erro = (t) => { st.className = 'status-msg erro'; st.textContent = t; };
+  if (!mes) return erro('Abra um mês salvo primeiro.');
+  const { perc, fixo, incluirMrr } = desafioParametros();
+  const jaSalvo = (todosHistoricos.vendas?.registros || []).some(r => r.mesReferencia === mes && ehKpiDesafio(r.nomeKpi));
+  if (!desafioLinhas.length) return erro('Não há bonificações salvas neste mês pra calcular o desafio.');
+  if (perc <= 0 && fixo <= 0 && !jaSalvo) return erro('Preencha o % e/ou o valor fixo.');
+  if (perc < 0 || fixo < 0) return erro('Valores negativos não são aceitos.');
+  const somaPerc = desafioLinhas.reduce((s, l) => s + l.extraPerc, 0), somaFixo = desafioLinhas.reduce((s, l) => s + l.extraFixo, 0);
+  const nivelPerc = perc > 0 ? '+' + String(perc).replace('.', ',') + '% sobre as bonificações (' + (incluirMrr ? 'com MRR' : 'sem MRR') + ')' : 'sem acréscimo %';
+  const nivelFixo = fixo > 0 ? fmtBRL(fixo) + ' por pessoa' : 'sem valor fixo';
+  // Reenvia junto os KPIs de Vendas que já estavam salvos (idênticos), pra não depender de como a planilha trata
+  // o salvamento (atualizar só o que veio x substituir o mês inteiro da área).
+  const kpis = desafioKpisVendasJaSalvos(mes).concat([
+    { nomeKpi: KPI_DESAFIO_PERC, nivel: nivelPerc, percTotal: perc, pool: arredondarCentavos(somaPerc), equipe: desafioLinhas.map(l => ({ nome: l.nome, percentual: perc, valor: l.extraPerc })) },
+    { nomeKpi: KPI_DESAFIO_FIXO, nivel: nivelFixo, percTotal: 0, pool: arredondarCentavos(somaFixo), equipe: desafioLinhas.map(l => ({ nome: l.nome, percentual: 0, valor: l.extraFixo })) }
+  ]);
+  btn.disabled = true; btn.textContent = 'Salvando...'; st.className = 'status-msg ok'; st.textContent = 'Salvando...';
+  try {
+    const r = await fetch(SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ acao: 'salvarFechamentoVendas', user: usuarioAtual, pass: senhaAtual, payload: { mesReferencia: mes, kpis } }) });
+    const data = await r.json();
+    if (data.ok) {
+      await carregarTodosHistoricos();
+      desafioRender();
+      st.className = 'status-msg ok'; st.textContent = '✅ Desafio salvo: ' + fmtBRL(somaPerc + somaFixo) + ' no total (' + fmtBRL(somaPerc) + ' de acréscimo + ' + fmtBRL(somaFixo) + ' de valor fixo). O Dashboard já foi atualizado.';
+    } else erro('Erro: ' + data.erro);
+  } catch (e) { erro('Erro: ' + e.message); }
+  btn.disabled = false; btn.textContent = 'Salvar desafio deste mês';
+}
+
 function selecionarMes(mes) {
   mesAtivo = mes;
   renderMesesNav();
@@ -2490,6 +2638,7 @@ function selecionarMes(mes) {
     document.getElementById('modo-edicao').style.display = 'none';
     document.getElementById('modo-dashboard').style.display = 'block';
     renderDashboardMes(mes);
+    desafioIniciar(mes);
   }
 }
 // Nome de exibição salvo no histórico (coluna "KPI") pra cada chave interna de equipesMkt/equipesVendas.
@@ -2708,9 +2857,15 @@ function totalAreaMes(mes, tipo) {
     const poolGeral = (Number(f.valorPorPessoa)||0) * (Number(f.numPessoas)||0);
     return { nivel: f.nivel, pool: poolProduto + poolGeral, mrrValor: Number(f.mrrValor)||0 };
   }
+  if (tipo === 'desafio') {
+    const regs = (todosHistoricos.vendas?.registros||[]).filter(r => r.mesReferencia === mes && ehKpiDesafio(r.nomeKpi));
+    const nivelDesafio = regs.map(r => r.nivel).filter(n => n && n.indexOf('sem ') !== 0).join(' + ');
+    return { nivel: nivelDesafio || 'Desafio extra', pool: regs.reduce((s,r)=>s+(Number(r.pool)||0),0), existe: regs.length > 0 };
+  }
   const mapa = { marketing: todosHistoricos.marketing, vendas: todosHistoricos.vendas, cs: todosHistoricos.cs, pd: todosHistoricos.pd };
   const dados = mapa[tipo];
-  const linhas = (dados?.registros||[]).filter(r => r.mesReferencia === mes);
+  // O "Desafio extra" é salvo na área Vendas, mas aparece como card próprio — não entra no total de Vendas.
+  const linhas = (dados?.registros||[]).filter(r => r.mesReferencia === mes && !ehKpiDesafio(r.nomeKpi));
   const pool = linhas.reduce((s,r)=>s+(Number(r.pool)||0),0);
   const niveisUnicos = [...new Set(linhas.map(r=>r.nivel).filter(n=>n && n!=='Nenhum' && n!=='N/A'))];
   return { nivel: niveisUnicos.length ? niveisUnicos.join(' / ') : 'Nenhum', pool };
@@ -2797,7 +2952,7 @@ function agregarPorPessoaPorDepartamento(mes) {
     Object.keys(detalhe).forEach(chave => {
       if (chave.indexOf(mes + '|') === 0) {
         const nomeKpi = chave.slice((mes + '|').length);
-        (detalhe[chave]||[]).forEach(p => add(p.nome, p.valor, nomeKpi));
+        (detalhe[chave]||[]).forEach(p => { if (ehKpiDesafio(nomeKpi) && !(Number(p.valor) > 0)) return; add(p.nome, p.valor, nomeKpi); });
       }
     });
   });
@@ -2818,9 +2973,9 @@ function agregarPorPessoaPorDepartamento(mes) {
 }
 
 function renderDashboardMes(mes) {
-  const areas = ['mrr','marketing','vendas','cs','pd'];
-  const nomesArea = { mrr:'🎯 MRR', marketing:'📣 Marketing', vendas:'💼 Vendas', cs:'🤝 CS e Suporte', pd:'🔧 P&D' };
-  const totais = areas.map(a => ({ area: nomesArea[a], ...totalAreaMes(mes, a) }));
+  const areas = ['mrr','marketing','vendas','cs','pd','desafio'];
+  const nomesArea = { mrr:'🎯 MRR', marketing:'📣 Marketing', vendas:'💼 Vendas', cs:'🤝 CS e Suporte', pd:'🔧 P&D', desafio:'🏆 Desafio extra' };
+  const totais = areas.map(a => ({ area: nomesArea[a], ...totalAreaMes(mes, a) })).filter(t => t.existe !== false);
   const totalGeral = totais.reduce((s,t)=>s+t.pool, 0);
 
   document.getElementById('dashboard-titulo').textContent = 'Fechamento de ' + mes;

@@ -470,19 +470,28 @@
   }
 
   /* ---------- carregar ---------- */
+  // fetch com limite de tempo: se o Google demorar, tenta de novo e depois usa a fonte antiga
+  async function buscar(url, ms) {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), ms);
+    try { const r = await fetch(url, { signal: ctl.signal, cache: 'no-store' }); return await r.json(); }
+    finally { clearTimeout(t); }
+  }
+
   async function loadData() {
     const sessao = ZFAuth.sessao(LOGIN_URL);
+    const url = SCRIPT_URL + (sessao ? '?sessao=' + encodeURIComponent(sessao) : '');
     try {
-      const r = await fetch(SCRIPT_URL + (sessao ? '?sessao=' + encodeURIComponent(sessao) : ''));
-      const d = await r.json();
+      let d;
+      try { d = await buscar(url, 12000); }
+      catch (e1) { d = await buscar(url + (url.includes('?') ? '&' : '?') + 'r=' + Date.now(), 15000); }
       if (!d.ok) throw new Error(d.erro || 'erro');
       dados = d;
       if (sessao && !d.rh) ZFAuth.sair(LOGIN_URL);
       ehRH = !!d.rh;
     } catch (e) {
       try {
-        const r = await fetch(FONTE_ANTIGA);
-        dados = await r.json();
+        dados = await buscar(FONTE_ANTIGA, 20000);
         dados.comemorativas = []; dados.acoes = [];
         ehRH = false;
       } catch (e2) {

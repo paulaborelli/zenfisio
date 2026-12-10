@@ -21,6 +21,8 @@
       --admis-bg: #e8f3fb;
       --ferias: #b45309;
       --ferias-bg: #fef3e2;
+      --com: #be185d;
+      --com-bg: #fdf0f6;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -177,6 +179,36 @@
     .chip-aniv { background: var(--aniv-bg); color: var(--aniv); }
     .chip-admis { background: var(--admis-bg); color: var(--admis); }
     .chip-ferias { background: var(--ferias-bg); color: var(--ferias); }
+    .chip-com { background: var(--com-bg); color: var(--com); }
+
+    /* RH: botão, login e ações de endomarketing */
+    .rh-btn { margin-left: 12px; background: rgba(255,255,255,.14); color: #fff; border: 1px solid rgba(255,255,255,.35); border-radius: 8px; padding: 7px 14px; font: 600 13px 'DM Sans', sans-serif; cursor: pointer; }
+    .rh-btn:hover { background: rgba(255,255,255,.24); }
+    .event-item.com { flex-wrap: wrap; }
+    .acoes { width: 100%; margin: 8px 0 2px 50px; display: flex; flex-direction: column; gap: 6px; }
+    .acao { display: flex; gap: 6px; align-items: flex-start; font-size: 12.5px; line-height: 1.4; background: var(--bg); border-radius: 8px; padding: 6px 8px; }
+    .acao .txt { flex: 1; min-width: 0; }
+    .acao.arq .txt { color: var(--muted); text-decoration: line-through; }
+    .acao button, .acoes-rodape button { background: none; border: none; color: var(--muted); font: 500 11.5px 'DM Sans', sans-serif; cursor: pointer; padding: 2px 4px; border-radius: 4px; white-space: nowrap; }
+    .acao button:hover, .acoes-rodape button:hover { color: var(--primary); background: var(--primary-light); }
+    .acao button.del:hover { color: #b42318; background: #fdecea; }
+    .acao input, .nova-acao input { flex: 1; min-width: 0; font: 13px 'DM Sans', sans-serif; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; }
+    .nova-acao { display: flex; gap: 6px; }
+    .nova-acao button { background: var(--primary); color: #fff; border: none; border-radius: 6px; padding: 0 10px; font: 600 12px 'DM Sans', sans-serif; cursor: pointer; }
+    .acoes-rodape { display: flex; gap: 6px; flex-wrap: wrap; }
+    .side-card-header .add-data { margin-left: auto; text-transform: none; letter-spacing: 0; background: var(--primary-light); color: var(--primary); border: none; border-radius: 6px; padding: 4px 8px; font: 600 12px 'DM Sans', sans-serif; cursor: pointer; }
+    .ov { position: fixed; inset: 0; background: rgba(20,20,18,.45); display: none; align-items: center; justify-content: center; z-index: 10000; padding: 16px; }
+    .ov.open { display: flex; }
+    .dlg { background: #fff; border-radius: 14px; padding: 24px; width: 100%; max-width: 360px; display: flex; flex-direction: column; gap: 10px; }
+    .dlg h3 { font: 400 20px 'DM Serif Display', serif; }
+    .dlg input { font: 14px 'DM Sans', sans-serif; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; }
+    .dlg .linha { display: flex; gap: 8px; }
+    .dlg .linha input { flex: 1; min-width: 0; }
+    .dlg .btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 4px; }
+    .dlg button { font: 600 13px 'DM Sans', sans-serif; border-radius: 8px; padding: 9px 14px; cursor: pointer; border: 1px solid var(--border); background: #fff; }
+    .dlg button.pri { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .dlg .erro { color: #b42318; font-size: 13px; min-height: 1em; }
+    .aviso-rh { font-size: 12px; color: var(--muted); padding: 10px 20px 0; }
 
     /* SIDEBAR */
     .sidebar { display: flex; flex-direction: column; gap: 20px; }
@@ -286,6 +318,8 @@
     }
 
     @media (max-width: 800px) {
+      header { padding-left: 120px; flex-wrap: wrap; }
+      .acoes { margin-left: 0; }
       .container { grid-template-columns: 1fr; padding: 16px; }
       .sidebar { order: -1; }
       .cal-day { min-height: 56px; }
@@ -294,12 +328,12 @@
   </style>
 </head>
 <body>
-<body>
 <a href="../index.html" style="position:fixed;top:1rem;left:1rem;z-index:9999;display:inline-flex;align-items:center;gap:6px;font-family:'DM Sans',sans-serif;font-size:0.82rem;font-weight:600;color:#4A7C59;text-decoration:none;padding:6px 14px;border-radius:8px;border:1.5px solid #4A7C59;background:white;box-shadow:0 2px 6px rgba(0,0,0,0.08);transition:background 0.15s;" onmouseover="this.style.background='#EAF2EC'" onmouseout="this.style.background='white'">← Início</a>
 
 <header>
   <span class="header-title">Calendário</span>
   <span class="header-sub" id="header-sub">Carregando...</span>
+  <button class="rh-btn" id="rh-btn" type="button">Área do RH</button>
 </header>
 
 <div class="container">
@@ -347,12 +381,17 @@
           <div class="legend-dot" style="background:var(--ferias)"></div>
           <span>Férias / Folga</span>
         </div>
+        <div class="legend-item">
+          <div class="legend-dot" style="background:var(--com)"></div>
+          <span>Data comemorativa</span>
+        </div>
       </div>
     </div>
 
     <!-- Próximos eventos -->
     <div class="side-card">
-      <div class="side-card-header">📅 Eventos do mês</div>
+      <div class="side-card-header">📅 Eventos do mês <button class="add-data" id="add-data" type="button" hidden>+ Data da empresa</button></div>
+      <div class="aviso-rh" id="aviso-rh" hidden>Você está como RH: as ações de endomarketing aparecem em cada data comemorativa.</div>
       <div class="events-list" id="events-list">
         <div class="loading">Carregando...</div>
       </div>
@@ -361,29 +400,105 @@
   </div>
 </div>
 
+<div class="ov" id="ov-login" role="dialog" aria-modal="true" aria-labelledby="t-login">
+  <form class="dlg" id="f-login">
+    <h3 id="t-login">Área do RH</h3>
+    <input id="l-user" placeholder="usuário" autocomplete="username" required>
+    <input id="l-pass" type="password" placeholder="senha" autocomplete="current-password" required>
+    <div class="erro" id="l-erro"></div>
+    <div class="btns"><button type="button" data-fechar>Cancelar</button><button class="pri" type="submit">Entrar</button></div>
+  </form>
+</div>
+<div class="ov" id="ov-data" role="dialog" aria-modal="true" aria-labelledby="t-data">
+  <form class="dlg" id="f-data">
+    <h3 id="t-data">Nova data da empresa</h3>
+    <input id="d-nome" placeholder="Ex.: Aniversário da ZenFisio" maxlength="80" required>
+    <div class="linha"><input id="d-dia" type="number" min="1" max="31" placeholder="Dia" required><input id="d-mes" type="number" min="1" max="12" placeholder="Mês" required></div>
+    <div class="erro" id="d-erro"></div>
+    <div class="btns"><button type="button" data-fechar>Cancelar</button><button class="pri" type="submit">Salvar</button></div>
+  </form>
+</div>
+
+<script src="../assets/zf-auth.js"></script>
 <script>
-  const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzGKY4jACd0Zp-U1mTZ63dImg8Kj7ZrDTRKn3U-SBGNZrRUaq_tRasCSDvr5Z_vsfnkyA/exec';
+  // API do calendário (sem desligados + endomarketing). Se falhar, usa a fonte antiga.
+  const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwcNJ3OJZViNOl-F1LIYUmtPhN49BKtGRS7JXXPtCZV7rRNmGJ9D5M-pbKO21VpPtF8/exec';
+  const FONTE_ANTIGA = 'https://script.google.com/macros/s/AKfycbzGKY4jACd0Zp-U1mTZ63dImg8Kj7ZrDTRKn3U-SBGNZrRUaq_tRasCSDvr5Z_vsfnkyA/exec';
+  // Login do RH: o mesmo do Portal (script de Solicitações)
+  const LOGIN_URL = 'https://script.google.com/macros/s/AKfycbyzI5AplyuA2-mc8G8S2zCiC1yj-g60zCJ30YdS8S4IlyXNz_Rg_fuqXmkMnLN_5jcbhQ/exec';
 
   const MESES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
   const MESES_CURTO = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 
   let currentYear, currentMonth;
   let dados = null;
+  let ehRH = false;
+  const abertas = {};   // chave -> mostrar arquivadas
+  let editando = null;  // id da ação em edição
+
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
   function hoje() {
     const d = new Date();
     return { ano: d.getFullYear(), mes: d.getMonth(), dia: d.getDate() };
   }
 
+  /* ---------- datas móveis ---------- */
+  function pascoa(ano) {
+    const a = ano % 19, b = Math.floor(ano / 100), c = ano % 100, d = Math.floor(b / 4), e = b % 4;
+    const f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30;
+    const i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+    const mes = Math.floor((h + l - 7 * m + 114) / 31), dia = ((h + l - 7 * m + 114) % 31) + 1;
+    return new Date(ano, mes - 1, dia);
+  }
+  function segundoDomingo(ano, mes0) {
+    const d = new Date(ano, mes0, 1);
+    const primeiro = (7 - d.getDay()) % 7 + 1;
+    return new Date(ano, mes0, primeiro + 7);
+  }
+  function dataDe(c, ano) {
+    if (c.regra === 'pascoa') return pascoa(ano);
+    if (c.regra === 'carnaval') { const p = pascoa(ano); return new Date(ano, p.getMonth(), p.getDate() - 47); }
+    if (c.regra === 'maes') return segundoDomingo(ano, 4);
+    if (c.regra === 'pais') return segundoDomingo(ano, 7);
+    return new Date(ano, c.mes - 1, c.dia);
+  }
+  function comemorativasDoMes(mes, ano) {
+    if (!dados || !dados.comemorativas) return [];
+    return dados.comemorativas.map(c => ({ c, d: dataDe(c, ano) })).filter(x => x.d.getMonth() === mes - 1);
+  }
+
+  /* ---------- carregar ---------- */
   async function loadData() {
+    const sessao = ZFAuth.sessao(LOGIN_URL);
     try {
-      const r = await fetch(SCRIPT_URL);
-      dados = await r.json();
-      render();
-    } catch(e) {
-      document.getElementById('cal-grid').innerHTML = '<div class="loading">Erro ao carregar dados. Tente novamente.</div>';
-      document.getElementById('events-list').innerHTML = '<div class="loading">Erro ao carregar dados.</div>';
+      const r = await fetch(SCRIPT_URL + (sessao ? '?sessao=' + encodeURIComponent(sessao) : ''));
+      const d = await r.json();
+      if (!d.ok) throw new Error(d.erro || 'erro');
+      dados = d;
+      if (sessao && !d.rh) ZFAuth.sair(LOGIN_URL);
+      ehRH = !!d.rh;
+    } catch (e) {
+      try {
+        const r = await fetch(FONTE_ANTIGA);
+        dados = await r.json();
+        dados.comemorativas = []; dados.acoes = [];
+        ehRH = false;
+      } catch (e2) {
+        $('cal-grid').innerHTML = '<div class="loading">Erro ao carregar dados. Tente novamente.</div>';
+        $('events-list').innerHTML = '<div class="loading">Erro ao carregar dados.</div>';
+        return;
+      }
     }
+    atualizarRH();
+    render();
+  }
+
+  function atualizarRH() {
+    $('rh-btn').textContent = ehRH ? 'Sair do RH' : 'Área do RH';
+    $('add-data').hidden = !ehRH;
+    $('aviso-rh').hidden = !ehRH;
   }
 
   // Retorna eventos de um dia específico (mes 1-based)
@@ -391,6 +506,11 @@
   function getEventosDia(dia, mes, ano) {
     if (!dados) return [];
     const evs = [];
+
+    // Datas comemorativas
+    comemorativasDoMes(mes, ano).forEach(x => {
+      if (x.d.getDate() === dia) evs.push({ tipo: 'com', label: x.c.nome, nome: x.c.nome });
+    });
 
     // Aniversários (recorrente - apenas dia e mês)
     dados.aniversarios.forEach(a => {
@@ -427,11 +547,15 @@
     return nome.split(' ')[0];
   }
 
-  // Retorna férias únicas do mês (por período) + eventos pontuais (aniv/admis)
+  // Retorna férias únicas do mês (por período) + eventos pontuais (aniv/admis/comemorativas)
   function getEventosMes(mes, ano) {
     if (!dados) return [];
     const evs = [];
     const diasNoMes = new Date(ano, mes, 0).getDate();
+
+    comemorativasDoMes(mes, ano).forEach(x => {
+      evs.push({ tipo: 'com', nome: x.c.nome, chave: x.c.chave, propria: !!x.c.propria, idData: x.c.id, dia: x.d.getDate(), mes });
+    });
 
     // Eventos pontuais (aniversário e admissão) — por dia
     for (let dia = 1; dia <= diasNoMes; dia++) {
@@ -461,23 +585,22 @@
           tipoFerias: f.tipo,
           inicio: f.inicio,
           fim: f.fim,
-          // para ordenação usa o dia de início (ou dia 1 se começa antes do mês)
           dia: ini >= inicioMes ? ini.getDate() : 1,
           mes
         });
       }
     });
 
-    // Ordena por dia
-    evs.sort((a, b) => a.dia - b.dia);
+    // Ordena por dia (comemorativas primeiro no mesmo dia)
+    evs.sort((a, b) => a.dia - b.dia || (a.tipo === 'com' ? -1 : b.tipo === 'com' ? 1 : 0));
     return evs;
   }
 
   function renderCalendar() {
     const mes = currentMonth + 1; // 1-based
     const titulo = `${MESES[currentMonth]} ${currentYear}`;
-    document.getElementById('cal-title').textContent = titulo;
-    document.getElementById('header-sub').textContent = titulo;
+    $('cal-title').textContent = titulo;
+    $('header-sub').textContent = titulo;
 
     const primeiroDia = new Date(currentYear, currentMonth, 1).getDay();
     const diasNoMes = new Date(currentYear, currentMonth + 1, 0).getDate();
@@ -487,25 +610,22 @@
     let html = '';
     let cell = 0;
 
-    // Dias do mês anterior
     for (let i = primeiroDia - 1; i >= 0; i--) {
       const d = diasMesAnterior - i;
       html += `<div class="cal-day other-month"><div class="day-num">${d}</div></div>`;
       cell++;
     }
 
-    // Dias do mês atual
     for (let dia = 1; dia <= diasNoMes; dia++) {
       const isHoje = dia === h.dia && currentMonth === h.mes && currentYear === h.ano;
       const evs = getEventosDia(dia, mes, currentYear);
 
       let chips = '';
-      // Mostra até 2 chips por dia
       const visibles = evs.slice(0, 2);
       visibles.forEach(ev => {
-        const cls = ev.tipo === 'aniv' ? 'chip-aniv' : ev.tipo === 'admis' ? 'chip-admis' : 'chip-ferias';
-        const firstName = ev.nome.split(' ')[0];
-        chips += `<div class="day-chip ${cls}">${firstName}</div>`;
+        const cls = ev.tipo === 'com' ? 'chip-com' : ev.tipo === 'aniv' ? 'chip-aniv' : ev.tipo === 'admis' ? 'chip-admis' : 'chip-ferias';
+        const texto = ev.tipo === 'com' ? ev.nome : ev.nome.split(' ')[0];
+        chips += `<div class="day-chip ${cls}" title="${esc(ev.nome)}">${esc(texto)}</div>`;
       });
       if (evs.length > 2) {
         chips += `<div class="day-chip" style="background:var(--border);color:var(--muted)">+${evs.length - 2}</div>`;
@@ -519,13 +639,46 @@
       cell++;
     }
 
-    // Completar última linha
     const remaining = (7 - (cell % 7)) % 7;
     for (let i = 1; i <= remaining; i++) {
       html += `<div class="cal-day other-month"><div class="day-num">${i}</div></div>`;
     }
 
-    document.getElementById('cal-grid').innerHTML = html;
+    $('cal-grid').innerHTML = html;
+  }
+
+  function dateBoxHtml(dia, mes0) {
+    return `<div class="event-date-box">
+          <div class="event-date-day">${String(dia).padStart(2,'0')}</div>
+          <div class="event-date-mon">${MESES_CURTO[mes0]}</div>
+        </div>`;
+  }
+
+  function acoesHtml(ev) {
+    if (!ehRH) return '';
+    const todas = (dados.acoes || []).filter(a => a.data === ev.chave).sort((a, b) => a.ordem - b.ordem);
+    const ativas = todas.filter(a => a.status !== 'arquivada');
+    const arq = todas.filter(a => a.status === 'arquivada');
+    const linha = a => {
+      if (editando === a.id) {
+        return `<div class="acao"><input id="edit-${esc(a.id)}" value="${esc(a.texto)}" maxlength="300"><button data-salvar="${esc(a.id)}">Salvar</button><button data-cancelar>Cancelar</button></div>`;
+      }
+      const arquivada = a.status === 'arquivada';
+      return `<div class="acao${arquivada ? ' arq' : ''}"><span class="txt">${esc(a.texto)}</span>` +
+        (arquivada
+          ? `<button data-restaurar="${esc(a.id)}">Restaurar</button>`
+          : `<button data-editar="${esc(a.id)}">Editar</button><button data-arquivar="${esc(a.id)}">Arquivar</button>`) +
+        `<button class="del" data-excluir="${esc(a.id)}">Excluir</button></div>`;
+    };
+    let html = `<div class="acoes">` + ativas.map(linha).join('');
+    if (!ativas.length) html += `<div class="acao"><span class="txt" style="color:var(--muted)">Nenhuma ação ativa.</span></div>`;
+    html += `<div class="nova-acao"><input id="nova-${esc(ev.chave)}" placeholder="Nova ação" maxlength="300"><button data-nova="${esc(ev.chave)}">Adicionar</button></div>`;
+    const rodape = [];
+    if (arq.length) rodape.push(`<button data-ver-arq="${esc(ev.chave)}">${abertas[ev.chave] ? 'Esconder' : 'Ver'} arquivadas (${arq.length})</button>`);
+    if (ev.propria) rodape.push(`<button data-excluir-data="${esc(ev.idData)}">Excluir esta data</button>`);
+    if (rodape.length) html += `<div class="acoes-rodape">${rodape.join('')}</div>`;
+    if (abertas[ev.chave]) html += arq.map(linha).join('');
+    return html + `</div>`;
   }
 
   function renderSidebar() {
@@ -533,7 +686,7 @@
     const evs = getEventosMes(mes, currentYear);
 
     if (evs.length === 0) {
-      document.getElementById('events-list').innerHTML = '<div class="empty-state">Nenhum evento neste mês.</div>';
+      $('events-list').innerHTML = '<div class="empty-state">Nenhum evento neste mês.</div>';
       return;
     }
 
@@ -542,45 +695,39 @@
       let typeBadge, typeColor, dateBox;
 
       if (ev.tipo === 'ferias') {
-        // Formata período
         const ini = new Date(ev.inicio + 'T00:00:00');
         const fim = new Date(ev.fim + 'T00:00:00');
         const fmt = d => `${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}/${d.getFullYear()}`;
-        typeBadge = `✈️ ${ev.tipoFerias || 'Férias'} &nbsp;·&nbsp; ${fmt(ini)} a ${fmt(fim)}`;
+        typeBadge = `✈️ ${esc(ev.tipoFerias || 'Férias')} &nbsp;·&nbsp; ${fmt(ini)} a ${fmt(fim)}`;
         typeColor = 'background:var(--ferias-bg);color:var(--ferias)';
-        // Caixa de data: mostra o início
-        dateBox = `<div class="event-date-box">
-          <div class="event-date-day">${String(ini.getDate()).padStart(2,'0')}</div>
-          <div class="event-date-mon">${MESES_CURTO[ini.getMonth()]}</div>
-        </div>`;
+        dateBox = dateBoxHtml(ini.getDate(), ini.getMonth());
       } else if (ev.tipo === 'aniv') {
         typeBadge = '🎂 Aniversário';
         typeColor = 'background:var(--aniv-bg);color:var(--aniv)';
-        dateBox = `<div class="event-date-box">
-          <div class="event-date-day">${String(ev.dia).padStart(2,'0')}</div>
-          <div class="event-date-mon">${MESES_CURTO[ev.mes - 1]}</div>
-        </div>`;
+        dateBox = dateBoxHtml(ev.dia, ev.mes - 1);
+      } else if (ev.tipo === 'com') {
+        typeBadge = ev.propria ? '⭐ Data da empresa' : '🎉 Data comemorativa';
+        typeColor = 'background:var(--com-bg);color:var(--com)';
+        dateBox = dateBoxHtml(ev.dia, ev.mes - 1);
       } else {
         const label = ev.anos === 1 ? '1 ano de empresa' : `${ev.anos} anos de empresa`;
         typeBadge = `🏢 ${label}`;
         typeColor = 'background:var(--admis-bg);color:var(--admis)';
-        dateBox = `<div class="event-date-box">
-          <div class="event-date-day">${String(ev.dia).padStart(2,'0')}</div>
-          <div class="event-date-mon">${MESES_CURTO[ev.mes - 1]}</div>
-        </div>`;
+        dateBox = dateBoxHtml(ev.dia, ev.mes - 1);
       }
 
       html += `
-        <div class="event-item">
+        <div class="event-item${ev.tipo === 'com' ? ' com' : ''}">
           ${dateBox}
           <div class="event-info">
-            <div class="event-name">${ev.nome}</div>
+            <div class="event-name">${esc(ev.nome)}</div>
             <span class="event-type" style="${typeColor}">${typeBadge}</span>
           </div>
+          ${ev.tipo === 'com' ? acoesHtml(ev) : ''}
         </div>`;
     });
 
-    document.getElementById('events-list').innerHTML = html;
+    $('events-list').innerHTML = html;
   }
 
   function render() {
@@ -592,6 +739,7 @@
     currentMonth += delta;
     if (currentMonth > 11) { currentMonth = 0; currentYear++; }
     if (currentMonth < 0) { currentMonth = 11; currentYear--; }
+    editando = null;
     render();
   }
 
@@ -601,6 +749,106 @@
     currentMonth = h.mes;
     render();
   }
+
+  /* ---------- gravar (só RH) ---------- */
+  async function enviar(corpo) {
+    const r = await fetch(SCRIPT_URL, { method: 'POST', body: JSON.stringify(ZFAuth.comSessao(LOGIN_URL, corpo)) });
+    const d = await r.json();
+    if (d.semAcesso) { ehRH = false; ZFAuth.sair(LOGIN_URL); atualizarRH(); render(); throw new Error('Sua sessão expirou. Entre de novo na Área do RH.'); }
+    if (!d.ok) throw new Error(d.erro || 'Não foi possível salvar.');
+    return d;
+  }
+  const acaoPorId = id => (dados.acoes || []).find(a => a.id === id);
+  async function tentar(fn) {
+    try { await fn(); } catch (e) { alert(e.message); }
+    render();
+  }
+
+  $('events-list').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b || !ehRH) return;
+    const ds = b.dataset;
+    if (ds.editar) { editando = ds.editar; render(); const i = $('edit-' + ds.editar); if (i) i.focus(); return; }
+    if ('cancelar' in ds) { editando = null; render(); return; }
+    if (ds.verArq) { abertas[ds.verArq] = !abertas[ds.verArq]; render(); return; }
+    if (ds.salvar) {
+      const a = acaoPorId(ds.salvar), texto = $('edit-' + ds.salvar).value.trim();
+      if (!a || !texto) return;
+      b.disabled = true;
+      tentar(async () => { await enviar({ acao: 'salvarAcao', id: a.id, texto, status: a.status, ordem: a.ordem }); a.texto = texto; editando = null; });
+      return;
+    }
+    if (ds.arquivar || ds.restaurar) {
+      const a = acaoPorId(ds.arquivar || ds.restaurar), status = ds.arquivar ? 'arquivada' : 'ativa';
+      if (!a) return;
+      b.disabled = true;
+      tentar(async () => { await enviar({ acao: 'statusAcao', id: a.id, status }); a.status = status; });
+      return;
+    }
+    if (ds.excluir) {
+      const a = acaoPorId(ds.excluir);
+      if (!a || !confirm('Excluir esta ação? Não dá para desfazer.\n\n' + a.texto)) return;
+      b.disabled = true;
+      tentar(async () => { await enviar({ acao: 'excluirAcao', id: a.id }); dados.acoes = dados.acoes.filter(x => x.id !== a.id); });
+      return;
+    }
+    if (ds.nova) {
+      const chave = ds.nova, inp = $('nova-' + chave), texto = inp.value.trim();
+      if (!texto) { inp.focus(); return; }
+      const ordem = Math.max(0, ...(dados.acoes || []).filter(a => a.data === chave).map(a => a.ordem)) + 1;
+      b.disabled = true;
+      tentar(async () => { const r = await enviar({ acao: 'salvarAcao', data: chave, texto, ordem }); dados.acoes.push({ id: r.id, data: chave, texto, status: 'ativa', ordem }); });
+      return;
+    }
+    if (ds.excluirData) {
+      const c = (dados.comemorativas || []).find(x => x.id === ds.excluirData);
+      if (!c || !confirm('Excluir a data "' + c.nome + '" e as ações dela? Não dá para desfazer.')) return;
+      b.disabled = true;
+      tentar(async () => {
+        await enviar({ acao: 'excluirData', id: c.id });
+        dados.comemorativas = dados.comemorativas.filter(x => x.id !== c.id);
+        dados.acoes = dados.acoes.filter(x => x.data !== c.chave);
+      });
+    }
+  });
+  $('events-list').addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return;
+    const b = e.target.parentElement.querySelector('button');
+    if (b) { e.preventDefault(); b.click(); }
+  });
+
+  /* ---------- login e diálogos ---------- */
+  const abrir = id => { $(id).classList.add('open'); const i = $(id).querySelector('input'); if (i) setTimeout(() => i.focus(), 30); };
+  const fechar = el => el.closest('.ov').classList.remove('open');
+  document.querySelectorAll('[data-fechar]').forEach(b => b.addEventListener('click', () => fechar(b)));
+  document.querySelectorAll('.ov').forEach(o => o.addEventListener('click', e => { if (e.target === o) o.classList.remove('open'); }));
+
+  $('rh-btn').addEventListener('click', () => {
+    if (ehRH) { ZFAuth.sair(LOGIN_URL); ehRH = false; dados.acoes = []; atualizarRH(); render(); return; }
+    $('l-erro').textContent = ''; ZFAuth.aquecer(LOGIN_URL); abrir('ov-login');
+  });
+  $('f-login').addEventListener('submit', async e => {
+    e.preventDefault();
+    $('l-erro').textContent = '';
+    const d = await ZFAuth.login(LOGIN_URL, $('l-user').value.trim(), $('l-pass').value);
+    if (!d || !d.ok) { $('l-erro').textContent = (d && d.erro) || 'Não foi possível entrar.'; return; }
+    if (d.perfil !== 'rh') { ZFAuth.sair(LOGIN_URL); $('l-erro').textContent = 'Este acesso é só para o RH.'; return; }
+    $('l-pass').value = '';
+    fechar($('f-login'));
+    await loadData();
+  });
+
+  $('add-data').addEventListener('click', () => { $('d-erro').textContent = ''; $('f-data').reset(); abrir('ov-data'); });
+  $('f-data').addEventListener('submit', async e => {
+    e.preventDefault();
+    const nome = $('d-nome').value.trim(), dia = Number($('d-dia').value), mes = Number($('d-mes').value);
+    try {
+      const r = await enviar({ acao: 'salvarData', nome, dia, mes });
+      dados.comemorativas.push({ chave: r.chave, id: r.id, nome, dia, mes, propria: true });
+      fechar($('f-data'));
+      render();
+    } catch (err) { $('d-erro').textContent = err.message; }
+  });
 
   // Init
   const h = hoje();

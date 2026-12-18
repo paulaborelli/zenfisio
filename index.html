@@ -145,7 +145,14 @@
           </div>
           <span class="sub-arrow">→</span>
         </div>
-        <a class="sub-link" href="painel-ouvidoria/index.html">
+        <div class="sub-link" onclick="abrirConsulta()" style="cursor:pointer;">
+          <div class="sub-body">
+            <div class="sub-title">Acompanhar minha mensagem</div>
+            <div class="sub-desc">Veja a situação e a resposta do RH pelo número do protocolo</div>
+          </div>
+          <span class="sub-arrow">→</span>
+        </div>
+        <a class="sub-link" href="https://paulaborelli.github.io/rh/?empresa=zenfisio#/ouvidoria">
           <div class="sub-body">
             <div class="sub-title">Painel da Ouvidoria</div>
             <div class="sub-desc">Consulta e gestão das mensagens recebidas — RH</div>
@@ -369,13 +376,62 @@
       <div class="sucesso-icon">✅</div>
       <div class="sucesso-titulo">Mensagem enviada!</div>
       <div class="sucesso-desc">Obrigado pelo seu retorno. Sua mensagem foi recebida pelo RH e será tratada com sigilo.</div>
+      <div class="sucesso-desc" style="margin-top:14px">Seu protocolo:</div>
+      <div id="ouv-protocolo" style="font-family:'DM Sans',monospace;font-size:1.6rem;font-weight:700;letter-spacing:.12em;color:#4A7C59;margin:4px 0 6px"></div>
+      <div class="sucesso-desc" style="font-size:0.8rem;margin-bottom:14px">Anote ou tire um print. Com ele você acompanha a resposta em "Acompanhar minha mensagem" — sem precisar se identificar.</div>
       <button class="btn-fechar" onclick="fecharOuvidoria()">Fechar</button>
     </div>
   </div>
 </div>
 
+<!-- MODAL CONSULTA DE PROTOCOLO -->
+<div class="modal-overlay" id="modal-consulta" onclick="if(event.target===this)fecharConsulta()">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>🔎 Acompanhar minha mensagem</h2>
+      <button class="modal-close" onclick="fecharConsulta()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-field">
+        <label>Número do protocolo</label>
+        <input type="text" id="cons-protocolo" placeholder="Ex.: A1B2C3D4" maxlength="12" style="text-transform:uppercase;letter-spacing:.1em" onkeydown="if(event.key==='Enter')consultarProtocolo()">
+      </div>
+      <button class="btn-enviar" id="btn-consultar" onclick="consultarProtocolo()">Consultar</button>
+      <div id="cons-resultado" style="margin-top:1rem;font-family:'DM Sans',sans-serif;font-size:0.9rem;line-height:1.5"></div>
+    </div>
+  </div>
+</div>
+
 <script>
-  const SCRIPT_OUVIDORIA = 'https://script.google.com/macros/s/AKfycbyhtNE9aZqBr1N7cERxpghKKCBCOgG66PgtWOel303VoTryvq9Zit7_tzD9QvHlXFP-/exec';
+  // Ouvidoria grava direto no banco do Portal de RH (Área do RH → Ouvidoria)
+  const BANCO = 'https://olvpwjrtbxisapyuiejw.supabase.co/rest/v1/rpc/';
+  const BANCO_CHAVE = 'sb_publishable_ZHC16g2ZLNEHbGE__5F8Mg_KxiDBBrr'; // chave pública: só permite as consultas liberadas
+  async function banco(fn, corpo) {
+    const r = await fetch(BANCO + fn, { method: 'POST', headers: { apikey: BANCO_CHAVE, 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) });
+    const d = await r.json().catch(() => null);
+    if (!r.ok || !d) throw new Error('Erro de conexão. Tente novamente.');
+    return d;
+  }
+  function escHTML(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+  function abrirConsulta() {
+    document.getElementById('modal-consulta').classList.add('open'); document.body.style.overflow = 'hidden';
+    document.getElementById('cons-resultado').innerHTML = ''; document.getElementById('cons-protocolo').value = '';
+    setTimeout(() => document.getElementById('cons-protocolo').focus(), 50);
+  }
+  function fecharConsulta() { document.getElementById('modal-consulta').classList.remove('open'); document.body.style.overflow = ''; }
+  async function consultarProtocolo() {
+    const p = document.getElementById('cons-protocolo').value.trim(), out = document.getElementById('cons-resultado'), b = document.getElementById('btn-consultar');
+    if (!p) return;
+    b.disabled = true; b.textContent = 'Consultando...';
+    try {
+      const d = await banco('portal_ouvidoria_consultar', { p_protocolo: p });
+      if (!d.ok) out.innerHTML = '<div style="color:#c0392b">Protocolo não encontrado. Confira as letras e números.</div>';
+      else out.innerHTML = `<div><strong>Situação:</strong> ${escHTML(d.status)}</div><div style="color:#7a7f74">Enviada em ${escHTML(d.enviada_em)} · ${escHTML((d.categorias||[]).join(', '))}</div>`
+        + (d.resposta ? `<div style="margin-top:12px;padding:12px 14px;background:#f3f7f4;border-radius:10px;white-space:pre-wrap"><strong>Resposta do RH${d.respondida_em ? ' (' + escHTML(d.respondida_em) + ')' : ''}:</strong><br>${escHTML(d.resposta)}</div>`
+                      : '<div style="margin-top:10px;color:#7a7f74">O RH ainda não respondeu. Volte a consultar mais tarde.</div>');
+    } catch (e) { out.innerHTML = '<div style="color:#c0392b">' + escHTML(e.message) + '</div>'; }
+    b.disabled = false; b.textContent = 'Consultar';
+  }
   let categoriasSelecionadas = [];
 
   function selecionarCategoria(el) {
@@ -439,22 +495,15 @@
     btn.textContent = 'Enviando...';
 
     try {
-      await fetch(SCRIPT_OUVIDORIA, {
-        method: 'POST', mode: 'no-cors',
-        body: JSON.stringify({
-          tipo: 'ouvidoria',
-          nome: nome || 'Anônimo',
-          categorias: categoriasSelecionadas.join(', '),
-          mensagem,
-          data: new Date().toLocaleString('pt-BR'),
-        }),
-      });
+      const d = await banco('portal_ouvidoria', { p_slug: 'zenfisio', p: { nome, categorias: categoriasSelecionadas, mensagem } });
+      if (!d.ok) throw new Error(d.erro || 'Erro ao enviar. Tente novamente.');
+      document.getElementById('ouv-protocolo').textContent = d.protocolo;
       document.getElementById('modal-form').style.display = 'none';
       document.getElementById('modal-sucesso').style.display = 'block';
     } catch(e) {
       btn.disabled = false;
       btn.textContent = 'Enviar mensagem';
-      alert('Erro ao enviar. Tente novamente.');
+      alert(e.message || 'Erro ao enviar. Tente novamente.');
     }
   }
 
@@ -473,29 +522,17 @@
 
   // ANIVERSARIANTES
   (async function() {
-    const SHEET_ID = '1X0PlIpFRuZudc4vgbpFotm2lPjQf1eDeIMExNNPYQbQ';
-    const GID = '786777393';
-    const url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/export?format=csv&gid=${GID}`;
+    // Aniversariantes do mês vêm do banco do Portal de RH (só quem está ativo)
     const nomesMes = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
     const mesAtual = new Date().getMonth();
     const nomeMes = nomesMes[mesAtual];
-    const mesNum = String(mesAtual + 1).padStart(2, '0');
     const descEl = document.getElementById('aniv-desc');
     const listaEl = document.getElementById('aniv-lista');
     try {
-      const resp = await fetch(url);
-      if (!resp.ok) throw new Error('HTTP ' + resp.status);
-      const text = await resp.text();
-      const linhas = text.trim().split('\n').slice(1);
-      const aniversariantes = [];
-      for (const linha of linhas) {
-        const cols = linha.split(',');
-        const nome = cols[0]?.replace(/"/g, '').trim();
-        const data = cols[1]?.replace(/"/g, '').trim();
-        if (!nome || !data) continue;
-        const partes = data.split('/');
-        if (partes.length === 2 && partes[1].trim() === mesNum) aniversariantes.push({ nome, data });
-      }
+      const d = await banco('portal_calendario', { p_slug: 'zenfisio' });
+      if (!d.ok) throw new Error('sem dados');
+      const aniversariantes = (d.aniversarios || []).filter(a => a.mes === mesAtual + 1)
+        .map(a => ({ nome: escHTML(a.nome), data: String(a.dia).padStart(2,'0') + '/' + String(a.mes).padStart(2,'0') }));
       aniversariantes.sort((a, b) => parseInt(a.data) - parseInt(b.data));
       if (aniversariantes.length === 0) { descEl.textContent = nomeMes + ' — nenhum aniversariante'; return; }
       descEl.textContent = nomeMes + ' · ' + aniversariantes.length + ' aniversariante' + (aniversariantes.length > 1 ? 's' : '');

@@ -6,7 +6,8 @@
 <title>Análise de Ponto — ZenFisio</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Lora:wght@500;600;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
-<script src="../assets/zf-auth.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../assets/zf-banco.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
 <style>
@@ -325,7 +326,7 @@
 <div id="loginScreen">
   <div class="login-box">
     <h2 style="margin-bottom: 1.5rem;">Análise de Ponto</h2>
-    <input type="text" id="loginUser" placeholder="Usuário">
+    <input type="email" id="loginUser" placeholder="E-mail (o mesmo login da Área do RH)" autocomplete="username">
     <input type="password" id="loginPass" placeholder="Senha">
     <div class="error" id="loginError"></div>
     <button class="primary" style="width:100%" onclick="tentarLogin()">Entrar</button>
@@ -338,7 +339,8 @@
   <div class="header-bar">
     <div class="wrap">
       <h1>Análise de Ponto</h1>
-      <p>ZenFisio · painel de pontualidade e banco de horas · versão 09/11-d</p>
+      <p>ZenFisio · painel de pontualidade e banco de horas · versão 18/12</p>
+      <button class="secondary" style="margin-top:.5rem" onclick="sairPonto()">Sair</button>
     </div>
   </div>
 
@@ -396,7 +398,7 @@
         <h2>Visão geral do mês</h2>
         <div class="kpi-grid" id="kpiGrid"></div>
         <div style="margin-top:1.25rem; display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
-          <button class="secondary" onclick="dispararRelatorio()">📧 Disparar relatório deste mês</button>
+          <button class="secondary" onclick="dispararRelatorio()">📧 Enviar resumo por e-mail</button>
           <button class="secondary" onclick="imprimirRelatorio()">🖨️ Imprimir relatório deste mês</button>
           <span class="status-msg" id="statusRelatorio"></span>
         </div>
@@ -512,31 +514,29 @@
 <div id="areaImpressao"></div>
 
 <script>
-// ---------- CONFIGURAÇÃO ----------
-// Substitua pela URL do seu Apps Script implantado (ver analise-ponto-codigo.gs)
-const SCRIPT_ANALISE_PONTO = 'https://script.google.com/macros/s/AKfycbz83lEelyV1VIbZdz4XjbKYYow6f6nyz0Nsy-d4eU_abDjz4MmnWOLYnAzd3aaKIsr7/exec';
-
-// ---------- LOGIN ----------
+// ---------- BANCO + LOGIN (mesmo login da Área do RH; só o RH entra) ----------
+const Z = window.ZFBanco;
 async function tentarLogin() {
   const u = document.getElementById('loginUser').value.trim();
   const p = document.getElementById('loginPass').value;
   const err = document.getElementById('loginError');
   if (!u || !p) return;
+  err.textContent = 'Entrando...';
   try {
-    const d = await ZFAuth.login(SCRIPT_ANALISE_PONTO, u, p);
-    if (d && d.ok && d.perfil === 'rh') { err.textContent = ''; mostrarApp(); }
-    else { ZFAuth.sair(SCRIPT_ANALISE_PONTO); err.textContent = (d && d.ok) ? 'Sem permissão para esta página.' : ((d && d.erro) || 'Usuário ou senha incorretos.'); }
-  } catch (e) { err.textContent = 'Não foi possível entrar agora. Tente de novo.'; }
+    const r = await Z.entrar(u, p);
+    if (r !== true) { err.textContent = Z.mensagemAcesso(r); return; }
+    if (!['admin', 'rh'].includes(Z.perfil())) { await Z.sair(); err.textContent = 'Esta página é só para o RH.'; return; }
+    err.textContent = ''; document.getElementById('loginPass').value = ''; mostrarApp();
+  } catch (e) { err.textContent = e.message || 'Não foi possível entrar agora. Tente de novo.'; }
 }
 function mostrarApp() {
   document.getElementById('loginScreen').classList.add('hidden');
   document.getElementById('appScreen').classList.remove('hidden');
   carregarHistorico();
 }
-(function () {
-  const sess = ZFAuth.dados(SCRIPT_ANALISE_PONTO);
-  if (sess && sess.sessao && sess.perfil === 'rh') mostrarApp();
-  ZFAuth.esqueci(ZFAuth.urlEsqueci, document.querySelector('#loginScreen button'), () => document.getElementById('loginUser').value.trim());
+async function sairPonto() { await Z.sair(); location.reload(); }
+(async function () {
+  try { const r = await Z.carregar(); if (r === true && ['admin', 'rh'].includes(Z.perfil())) mostrarApp(); } catch (e) {}
 })();
 document.getElementById('loginPass')?.addEventListener('keydown', e => { if (e.key === 'Enter') tentarLogin(); });
 
@@ -1718,13 +1718,14 @@ async function salvarMesAtual() {
   mesAtivo = mesAno;
 
   try {
-    await fetch(SCRIPT_ANALISE_PONTO, {
-      method: 'POST', mode: 'no-cors',
-      body: JSON.stringify(ZFAuth.comSessao(SCRIPT_ANALISE_PONTO, { mesAno, resumo: resumoPendente }))
-    });
+    const quem = (Z.minhaPessoa() || {}).nome || (Z.user && Z.user.email) || 'RH';
+    const { error } = await Z.sb.from('ponto_resumos').upsert(
+      { empresa_id: Z.empresa.id, mes_ano: mesAno, resumo: resumoPendente, salvo_por: quem, atualizado_em: new Date().toISOString() },
+      { onConflict: 'empresa_id,mes_ano' });
+    if (error) throw error;
     salvarStatus.textContent = 'Mês salvo no histórico.';
   } catch (e) {
-    salvarStatus.textContent = 'Não foi possível salvar no histórico (verifique a URL do script).';
+    salvarStatus.textContent = 'Não foi possível salvar no histórico: ' + (e.message || e) + '. Tente de novo.';
   }
 
   renderTabs();
@@ -1750,19 +1751,12 @@ function normalizarMesAno(valor) {
 
 // ---------- HISTÓRICO ----------
 async function carregarHistorico() {
-  if (!SCRIPT_ANALISE_PONTO || SCRIPT_ANALISE_PONTO.includes('COLE_AQUI')) return;
   const aviso = document.getElementById('avisoCarregandoHistorico');
   aviso.classList.remove('hidden');
   try {
-    const resp = await fetch(ZFAuth.urlGet(SCRIPT_ANALISE_PONTO, {}));
-    const json = await resp.json();
-    if (ZFAuth.negado(json)) { ZFAuth.expirou(SCRIPT_ANALISE_PONTO); return; }
-    for (const row of json) {
-      try {
-        const chaveMes = normalizarMesAno(row.mesAno);
-        historico[chaveMes] = JSON.parse(row.dataJSON);
-      } catch (e) {}
-    }
+    const { data, error } = await Z.sb.from('ponto_resumos').select('mes_ano,resumo').eq('empresa_id', Z.empresa.id).order('mes_ano');
+    if (error) throw error;
+    for (const row of data || []) historico[normalizarMesAno(row.mes_ano)] = row.resumo;
     renderTabs();
     const meses = Object.keys(historico).sort();
     if (meses.length) {
@@ -2008,21 +2002,21 @@ function imprimirRelatorio() {
 }
 
 async function dispararRelatorio() {
+  // O envio automático volta quando o e-mail próprio do sistema estiver configurado.
+  // Por enquanto: abre o programa de e-mail com o resumo do mês; o relatório completo sai pelo botão Imprimir (Salvar como PDF).
   const statusEl = document.getElementById('statusRelatorio');
-  if (!mesAtivo || !historico[mesAtivo]) {
-    statusEl.textContent = 'Selecione um mês (aba no topo) antes de disparar o relatório.';
-    return;
-  }
-  statusEl.textContent = 'Enviando...';
-  try {
-    await fetch(SCRIPT_ANALISE_PONTO, {
-      method: 'POST', mode: 'no-cors',
-      body: JSON.stringify(ZFAuth.comSessao(SCRIPT_ANALISE_PONTO, { acao: 'enviarRelatorio', mesAno: mesAtivo, resumo: historico[mesAtivo] }))
-    });
-    statusEl.textContent = `Relatório de ${formatarLabelMes(mesAtivo)} enviado para rh@zenfisio.com.`;
-  } catch (e) {
-    statusEl.textContent = 'Não foi possível enviar (verifique a URL do script).';
-  }
+  if (!mesAtivo || !historico[mesAtivo]) { statusEl.textContent = 'Selecione um mês (aba no topo) antes de enviar o relatório.'; return; }
+  const k = historico[mesAtivo].kpis || {};
+  const n = v => (v == null || isNaN(v)) ? '—' : Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+  const corpo = [
+    `Resumo da análise de ponto — ${formatarLabelMes(mesAtivo)}`, '',
+    `Faltas (média): ${n(k.faltaMedia)}%`,
+    `Ajustes no ponto: ${n(k.totalAjustes)}`,
+    `Banco de horas da equipe: ${n((k.bancoTotalEmpresa || 0) / 60)} h`, '',
+    'O relatório completo vai em anexo (PDF gerado pelo botão "Imprimir relatório deste mês").'
+  ].join('\n');
+  location.href = 'mailto:rh@zenfisio.com?subject=' + encodeURIComponent('Análise de ponto — ' + formatarLabelMes(mesAtivo)) + '&body=' + encodeURIComponent(corpo);
+  statusEl.textContent = 'Abri o seu programa de e-mail com o resumo. Para anexar o relatório completo, use "Imprimir" e salve como PDF.';
 }
 
 // ---------- DETALHE POR COLABORADOR ----------

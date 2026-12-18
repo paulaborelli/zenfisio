@@ -340,8 +340,8 @@
       </div>
     </div>
     <div style="margin-bottom:1rem;">
-      <label style="display:block;font-size:0.82rem;font-weight:600;color:#5E6659;margin-bottom:0.35rem;">Usuário</label>
-      <input type="text" id="inp-usuario" placeholder="seu usuário" autocomplete="username"
+      <label style="display:block;font-size:0.82rem;font-weight:600;color:#5E6659;margin-bottom:0.35rem;">E-mail</label>
+      <input type="email" id="inp-usuario" placeholder="o mesmo login da Área do RH" autocomplete="username"
         style="width:100%;padding:10px 13px;border:1px solid #DDE0D8;border-radius:8px;font-family:'DM Sans',sans-serif;font-size:14px;outline:none;"
         onkeydown="if(event.key==='Enter')fazerLogin()"
         onfocus="this.style.borderColor='#4A7C59';this.style.boxShadow='0 0 0 3px rgba(74,124,89,0.1)'"
@@ -383,7 +383,8 @@
 
     <div class="field">
       <label>Colaborador</label>
-      <input type="text" id="colaborador" placeholder="Nome completo">
+      <input type="text" id="colaborador" placeholder="Comece a digitar o nome" list="lista-pessoas" autocomplete="off">
+      <datalist id="lista-pessoas"></datalist>
     </div>
     <div class="field">
       <label>Responsável pelo feedback</label>
@@ -920,48 +921,42 @@
       : 'Enviando o registro...');
 
     try {
-      const anexos = await Promise.all(arquivosSel.map(lerBase64));
+      const Z = window.ZFBanco;
+      const pessoa = Z.acharPessoa(nome);
+      if (!pessoa) throw new Error('Escolha o colaborador na lista (o nome precisa ser igual ao do cadastro' + (Z.perfil() === 'gestor' ? ' e a pessoa precisa estar na sua equipe' : '') + ').');
+      // Anexos vão para o armazenamento privado do banco (pasta da empresa)
+      const anexos = [];
+      for (const f of arquivosSel) {
+        const limpo = f.name.normalize('NFD').replace(/\p{M}/gu, '').replace(/[^\w.\-]+/g, '_').slice(-80);
+        const caminho = `${Z.empresa.id}/feedback/${crypto.randomUUID()}-${limpo}`;
+        const { error: eUp } = await Z.sb.storage.from('anexos').upload(caminho, f, { contentType: f.type || undefined });
+        if (eUp) throw new Error('Não consegui enviar o arquivo "' + f.name + '": ' + eUp.message);
+        anexos.push({ nome: f.name, caminho });
+      }
       const r = {
         tipo: 'feedback',
-        id: gerarId(),
         data,
-        proximo: '',
         tipo_feedback: document.getElementById('tipo').value || '—',
-        colaborador: nome,
+        colaborador: pessoa.nome,
         cargo: document.getElementById('cargo').value,
-        responsavel: (ZFAuth.dados(SCRIPT_URL) && ZFAuth.dados(SCRIPT_URL).perfil === 'lider') ? ZFAuth.dados(SCRIPT_URL).nome : document.getElementById('responsavel').value,
+        responsavel: document.getElementById('responsavel').value,
         formato: document.getElementById('formato').value,
         motivo: rteValor('motivo'),
         acertado: rteValor('acertado'),
         ciencia: cienciaVal || '—',
         obsFinal: rteValor('obs-final'),
         links: linksSel.slice(),
-        anexos,
       };
+      const campos = [['Cargo', r.cargo], ['Formato', r.formato], ['Motivo', r.motivo], ['O que ficou acertado', r.acertado],
+                      ['Ciência', r.ciencia], ['Obs. Final', r.obsFinal]].filter(([, v]) => v && String(v).trim() && v !== '—' || false);
+      const { error } = await Z.sb.from('acompanhamentos').insert({
+        empresa_id: Z.empresa.id, pessoa_id: pessoa.id, tipo: 'feedback', data, titulo: r.tipo_feedback,
+        responsavel: r.responsavel, campos, anexos,
+        links: r.links.map(l => (l.titulo ? l.titulo + ' | ' : '') + l.url).join('\n') || null
+      });
+      if (error) throw new Error(error.message.includes('row-level') ? 'Sem permissão para registrar feedback para esta pessoa.' : error.message);
 
-      let json;
-      try {
-        // text/plain evita o bloqueio de CORS do Apps Script e permite ler a resposta
-        const resp = await fetch(SCRIPT_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify(ZFAuth.comSessao(SCRIPT_URL, r)),
-        });
-        json = await resp.json();
-        if (ZFAuth.negado(json)) throw new Error('Sua sessão expirou. Recarregue a página e entre novamente.');
-      } catch (eRede) {
-        throw new Error('SEM_CONFIRMACAO');
-      }
-      if (!json || !json.ok) throw new Error((json && json.erro) || 'O servidor não confirmou o salvamento.');
-
-      // Cópia local (sem o conteúdo dos arquivos, que é pesado)
-      try {
-        registros.unshift(Object.assign({}, r, { anexos: anexos.map(a => a.nome) }));
-        localStorage.setItem('zenfisio_fb', JSON.stringify(registros.slice(0, 50)));
-      } catch (e) {}
-      renderHistorico();
-
-      mostrarMsg('ok', `✓ Feedback de <b>${esc(nome)}</b> salvo na planilha${anexos.length ? ` com ${anexos.length} arquivo(s) no Drive` : ''}. O e-mail com o PDF foi enviado para o RH.`);
+      mostrarMsg('ok', `✓ Feedback de <b>${esc(pessoa.nome)}</b> salvo${anexos.length ? ` com ${anexos.length} arquivo(s)` : ''}. Ele fica na Área do RH → Acompanhamentos.`);
       btnSalvar.textContent = 'Salvo ✓';
       btnSalvar.style.background = '#2D5438';
       limpar();
@@ -1091,10 +1086,20 @@
     btn.textContent = 'Carregando...'; btn.disabled = true;
     lista.innerHTML = '<div style="text-align:center;padding:1.5rem;color:#9AA394;font-size:0.9rem;">Buscando registros...</div>';
     try {
-      const resp = await fetch(ZFAuth.urlGet(SCRIPT_URL_FB, {acao:'listar'}));
-      const json = await resp.json();
-      if (!json.ok) throw new Error(json.erro);
-      todosFeedbacks = (json.dados || []).reverse();
+      const Z = window.ZFBanco;
+      const { data: ls, error } = await Z.sb.from('acompanhamentos').select('*').eq('empresa_id', Z.empresa.id).eq('tipo', 'feedback').order('data', { ascending: true });
+      if (error) throw error;
+      const caminhos = ls.flatMap(a => (a.anexos || []).map(x => x.caminho));
+      const urls = {};
+      if (caminhos.length) { const { data: s } = await Z.sb.storage.from('anexos').createSignedUrls(caminhos, 3600); (s || []).forEach(x => urls[x.path] = x.signedUrl); }
+      const campo = (a, n) => ((a.campos || []).find(c => c[0] === n) || [])[1] || '';
+      todosFeedbacks = ls.map(a => ({
+        'Colaborador': (Z.pessoas.find(p => p.id === a.pessoa_id) || {}).nome || String(a.nome_informado || '').replace('[importado] ', ''),
+        'Data': a.data, 'Tipo': a.titulo, 'Responsável': a.responsavel, 'Cargo': campo(a, 'Cargo'), 'Formato': campo(a, 'Formato'),
+        'Motivo': campo(a, 'Motivo'), 'O que ficou acertado': campo(a, 'O que ficou acertado'), 'Ciência': campo(a, 'Ciência'),
+        'Obs. Final': campo(a, 'Obs. Final'), 'Links': a.links || '',
+        'Anexos': (a.anexos || []).map(x => x.nome + ' | ' + (urls[x.caminho] || '')).join('\n')
+      })).reverse();
       document.getElementById('busca-planilha').style.display = todosFeedbacks.length ? 'block' : 'none';
       renderPlanilha(todosFeedbacks);
       btn.textContent = '↺ Atualizar';
@@ -1323,37 +1328,50 @@
 </script>
 
 </div>
-<script src="../assets/zf-auth.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../assets/zf-banco.js"></script>
 <script>
-const SCRIPT_URL_LOGIN = 'https://script.google.com/macros/s/AKfycbydGp7T9oQtr5Ii8uY08CiwCBNNd6L9rC0nYegtwzoI-otVQFZSXOKc8XzW5esGyAelVA/exec';
+// Login: o mesmo da Área do RH (RH e gestores)
 function prefillResponsavel() {
-  const d = ZFAuth.dados(SCRIPT_URL_LOGIN);
-  const el = document.getElementById('responsavel');
-  if (d && d.perfil === 'lider' && el) { el.value = d.nome; el.readOnly = true; el.style.background = '#F2F4EF'; }
+  const Z = window.ZFBanco, eu = Z && Z.minhaPessoa(), el = document.getElementById('responsavel');
+  if (!el || !eu) return;
+  el.value = eu.nome;
+  if (Z.perfil() === 'gestor') { el.readOnly = true; el.style.background = '#F2F4EF'; }
+}
+function prepararFormulario() {
+  const Z = window.ZFBanco;
+  document.getElementById('lista-pessoas').innerHTML = Z.pessoasAlvo().map(p => `<option value="${esc(p.nome)}">`).join('');
+  const col = document.getElementById('colaborador');
+  col.addEventListener('change', () => { const p = Z.acharPessoa(col.value); if (p && !document.getElementById('cargo').value) document.getElementById('cargo').value = p.cargo || ''; });
+  const id = new URLSearchParams(location.search).get('pessoa');
+  const p = id && Z.pessoasAlvo().find(x => x.id === id);
+  if (p) { col.value = p.nome; document.getElementById('cargo').value = p.cargo || ''; }
+  prefillResponsavel();
+  const h = document.querySelector('.historico-section'); if (h) h.style.display = 'none';
+}
+function mostrarConteudo(r) {
+  const erro = document.getElementById('login-erro');
+  if (r === true && ['admin','rh','gestor'].includes(window.ZFBanco.perfil())) {
+    document.getElementById('tela-login').style.display = 'none';
+    document.getElementById('tela-conteudo').style.display = 'block';
+    prepararFormulario();
+    return;
+  }
+  if (r) { erro.textContent = r === true ? 'Este login não tem acesso ao registro de feedback.' : window.ZFBanco.mensagemAcesso(r); erro.style.display = 'block'; }
 }
 async function fazerLogin() {
   const u = document.getElementById('inp-usuario').value.trim();
   const s = document.getElementById('inp-senha').value;
   const erro = document.getElementById('login-erro');
   if (!u || !s) return;
-  let d;
-  try { d = await ZFAuth.login(SCRIPT_URL_LOGIN, u, s); }
-  catch (e) { erro.textContent = 'Não foi possível entrar agora. Tente de novo.'; erro.style.display = 'block'; return; }
-  if (!d || !d.ok) { erro.textContent = (d && d.erro) || 'Usuário ou senha incorretos.'; erro.style.display = 'block'; return; }
   erro.style.display = 'none';
-  document.getElementById('tela-login').style.display = 'none';
-  document.getElementById('tela-conteudo').style.display = 'block';
-  prefillResponsavel();
-  setTimeout(() => {
-    const h = document.querySelector('.historico-section');
-    if (h) h.style.display = 'none';
-  }, 50);
+  try { mostrarConteudo(await window.ZFBanco.entrar(u, s)); }
+  catch (e) { erro.textContent = e.message; erro.style.display = 'block'; }
 }
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
   const inp = document.getElementById('inp-usuario');
   if (inp) inp.focus();
-  const botao = document.querySelector('#tela-login button');
-  ZFAuth.esqueci('https://script.google.com/macros/s/AKfycbyzI5AplyuA2-mc8G8S2zCiC1yj-g60zCJ30YdS8S4IlyXNz_Rg_fuqXmkMnLN_5jcbhQ/exec', botao, () => document.getElementById('inp-usuario').value.trim());
+  mostrarConteudo(await window.ZFBanco.carregar());
 });
 </script>
 </body>

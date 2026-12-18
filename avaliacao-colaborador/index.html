@@ -237,7 +237,9 @@
 <div class="toast" id="toast"></div>
 
 <script>
-const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyYOEGropdzHP5V_nuR29qP7KNDEvFfNIV4JtDifPDZxIG1gX5T9buFyn361K_GISvvkQ/exec';
+// A autoavaliação vai direto para o banco do Portal de RH (Área do RH → Acompanhamentos)
+const BANCO_URL = 'https://olvpwjrtbxisapyuiejw.supabase.co/rest/v1/rpc/portal_autoavaliacao';
+const BANCO_CHAVE = 'sb_publishable_ZHC16g2ZLNEHbGE__5F8Mg_KxiDBBrr'; // chave pública: só permite enviar a autoavaliação
 
 function mostrarToast(msg, erro) {
   const t = document.getElementById('toast');
@@ -300,11 +302,18 @@ async function salvar() {
     timestamp: new Date().toLocaleString('pt-BR')
   };
   try {
-    await fetch(SCRIPT_URL, {method:'POST',mode:'no-cors',body:JSON.stringify(dados)});
+    const L = [['funcao','Função'],['q1','Adaptação Normas/Horários'],['q2','Adaptação à Função'],['q6_adaptacao','Atividades vs Proc. Seletivo'],['dificuldade','Dificuldades'],
+      ['q3','Relacionamento Colegas'],['q4','Apoio dos Colegas'],['q5','Relacionamento Líder'],['ajudaLider','Como o Líder Pode Ajudar'],
+      ['treinamento','Treinamento'],['sugestao','Sugestões'],['q7','Deseja Seguir']];
+    const campos = L.map(([k, l]) => [l, dados[k]]).filter(([, v]) => v && String(v).trim());
+    const r = await fetch(BANCO_URL, { method: 'POST', headers: { apikey: BANCO_CHAVE, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_slug: 'zenfisio', p: { nome: dados.nome, data: dados.data, responsavel: dados.responsavel, campos } }) });
+    const resp = await r.json().catch(() => null);
+    if (!r.ok || !resp || !resp.ok) throw new Error((resp && resp.erro) || 'Erro ao salvar.');
     mostrarToast('✓ Avaliação registrada com sucesso!', false);
     setTimeout(() => window.location.href='../index.html', 2500);
   } catch(e) {
-    mostrarToast('Erro ao salvar. Tente novamente.', true);
+    mostrarToast(e.message || 'Erro ao salvar. Tente novamente.', true);
     btn.disabled = false; btn.textContent = 'Salvar registro ↓';
   }
 }

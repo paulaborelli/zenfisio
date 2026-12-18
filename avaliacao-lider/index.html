@@ -94,8 +94,8 @@
       </div>
     </div>
     <div style="margin-bottom:1rem;">
-      <label style="display:block;font-size:0.82rem;font-weight:600;color:var(--text-muted);margin-bottom:0.35rem;">Usuário</label>
-      <input type="text" id="login-usuario" placeholder="seu usuário" autocomplete="username"
+      <label style="display:block;font-size:0.82rem;font-weight:600;color:var(--text-muted);margin-bottom:0.35rem;">E-mail</label>
+      <input type="email" id="login-usuario" placeholder="o mesmo login da Área do RH" autocomplete="username"
         onkeydown="if(event.key==='Enter') fazerLogin()"
         style="width:100%;padding:10px 13px;border:1px solid var(--border);border-radius:var(--radius-sm);font-family:'DM Sans',sans-serif;font-size:14px;outline:none;">
     </div>
@@ -140,7 +140,7 @@
   <div class="card">
     <div class="section-label">Identificação</div>
     <div class="grid-2">
-      <div class="field"><label>Nome do(a) Colaborador(a) <span class="required-star">*</span></label><input type="text" id="colab" placeholder="Nome completo"></div>
+      <div class="field"><label>Nome do(a) Colaborador(a) <span class="required-star">*</span></label><input type="text" id="colab" placeholder="Comece a digitar o nome" list="lista-pessoas" autocomplete="off"><datalist id="lista-pessoas"></datalist></div>
       <div class="field"><label>Data de Resposta <span class="required-star">*</span></label><input type="date" id="data"></div>
     </div>
     <div class="grid-2">
@@ -394,40 +394,42 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="../assets/zf-auth.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../assets/zf-banco.js"></script>
 <script>
-const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyYOEGropdzHP5V_nuR29qP7KNDEvFfNIV4JtDifPDZxIG1gX5T9buFyn361K_GISvvkQ/exec';
-
+// Login: o mesmo da Área do RH (RH e gestores). As avaliações ficam em Área do RH → Acompanhamentos.
 let usuarioLogado = null;
 
+function prepararFormulario() {
+  const Z = window.ZFBanco, eu = Z.minhaPessoa();
+  usuarioLogado = { nome: eu ? eu.nome : Z.user.email, perfil: Z.perfil() };
+  const campoLider = document.getElementById('lider');
+  campoLider.value = usuarioLogado.nome;
+  if (Z.perfil() === 'gestor') { campoLider.readOnly = true; campoLider.style.background = '#f0f4f1'; campoLider.style.color = '#5E6659'; }
+  document.getElementById('lista-pessoas').innerHTML = Z.pessoasAlvo().map(p => `<option value="${p.nome.replace(/"/g,'&quot;')}">`).join('');
+  const col = document.getElementById('colab');
+  col.addEventListener('change', () => { const p = Z.acharPessoa(col.value); if (p && !document.getElementById('funcao').value) document.getElementById('funcao').value = p.cargo || ''; });
+  const id = new URLSearchParams(location.search).get('pessoa');
+  const p = id && Z.pessoasAlvo().find(x => x.id === id);
+  if (p) { col.value = p.nome; document.getElementById('funcao').value = p.cargo || ''; }
+  const campoData = document.getElementById('data');
+  if (!campoData.value) campoData.value = new Date().toISOString().split('T')[0];
+  document.getElementById('tela-login').style.display = 'none';
+  document.getElementById('tela-formulario').style.display = 'block';
+}
+function mostrarConteudo(r) {
+  const erro = document.getElementById('login-erro');
+  if (r === true && ['admin','rh','gestor'].includes(window.ZFBanco.perfil())) return prepararFormulario();
+  if (r) { erro.textContent = r === true ? 'Este login não tem acesso à avaliação do líder.' : window.ZFBanco.mensagemAcesso(r); erro.style.display = 'block'; }
+}
 async function fazerLogin() {
   const u = document.getElementById('login-usuario').value.trim();
   const sn = document.getElementById('login-senha').value;
   const erro = document.getElementById('login-erro');
   if (!u || !sn) return;
-  let d;
-  try { d = await ZFAuth.login(SCRIPT_URL, u, sn); }
-  catch (e) { erro.textContent = 'Não foi possível entrar agora. Tente de novo.'; erro.style.display = 'block'; return; }
-  if (!d || !d.ok) { erro.textContent = (d && d.erro) || 'Usuário ou senha incorretos.'; erro.style.display = 'block'; return; }
   erro.style.display = 'none';
-  const usr = { nome: d.nome, perfil: d.perfil };
-  usuarioLogado = { ...usr, usuario: d.usuario };
-
-  // Preenche e bloqueia o campo líder
-  const campoLider = document.getElementById('lider');
-  campoLider.value = usr.nome;
-  campoLider.readOnly = true;
-  campoLider.style.background = '#f0f4f1';
-  campoLider.style.color = '#5E6659';
-
-  // Preenche a data de hoje
-  const hoje = new Date().toISOString().split('T')[0];
-  const campoData = document.getElementById('data');
-  if (!campoData.value) campoData.value = hoje;
-
-  // Troca telas
-  document.getElementById('tela-login').style.display = 'none';
-  document.getElementById('tela-formulario').style.display = 'block';
+  try { mostrarConteudo(await window.ZFBanco.entrar(u, sn)); }
+  catch (e) { erro.textContent = e.message; erro.style.display = 'block'; }
 }
 
 function mostrarToast(msg, erro) {
@@ -526,15 +528,25 @@ async function salvar() {
     timestamp: new Date().toLocaleString('pt-BR')
   };
   try {
-    let resp = null;
-    try {
-      const r = await fetch(SCRIPT_URL, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify(ZFAuth.comSessao(SCRIPT_URL, dados))});
-      resp = await r.json();
-    } catch (eLeitura) { resp = null; }
-    if (resp && (ZFAuth.negado(resp) || resp.ok === false)) {
-      mostrarToast(ZFAuth.negado(resp) ? 'Sua sessão expirou. Recarregue a página e entre novamente.' : (resp.erro || 'Erro ao salvar.'), true);
-      btn.disabled = false; btn.textContent = 'Salvar registro ↓';
-      return;
+    const Z = window.ZFBanco;
+    const pessoa = Z.acharPessoa(dados.colaborador);
+    if (!pessoa) {
+      mostrarToast('Escolha o(a) colaborador(a) na lista' + (Z.perfil() === 'gestor' ? ' (só aparecem pessoas da sua equipe).' : '.'), true);
+      btn.disabled = false; btn.textContent = 'Salvar registro ↓'; return;
+    }
+    const L = [['funcao','Função'],['disciplina','Disciplina'],['comentario_disciplina','Coment. Disciplina'],['pontualidade','Pontualidade'],['comentario_pontualidade','Coment. Pontualidade'],
+      ['coletividade','Coletividade'],['comentario_coletividade','Coment. Coletividade'],['fit','Fit Cultural'],['comentario_fit','Coment. Fit Cultural'],
+      ['produtividade','Produtividade'],['comentario_produtividade','Coment. Produtividade'],['cooperacao','Cooperação'],['comentario_cooperacao','Coment. Cooperação'],
+      ['iniciativa','Iniciativa'],['comentario_iniciativa','Coment. Iniciativa'],['organizacao','Organização'],['comentario_organizacao','Coment. Organização'],
+      ['tecnologias','Tecnologias'],['comentario_tecnologias','Coment. Tecnologias'],['aspectos_positivos','Aspectos Positivos'],['aspectos_melhoria','Aspectos a Melhorar'],
+      ['desempenho_geral','Desempenho Geral'],['parecer','Parecer Final'],['obs_final','Observações Finais'],['rh','Responsável RH'],['gestor','Gestor']];
+    const campos = L.map(([k, l]) => [l, dados[k]]).filter(([, v]) => v && String(v).trim());
+    const { error } = await Z.sb.from('acompanhamentos').insert({
+      empresa_id: Z.empresa.id, pessoa_id: pessoa.id, tipo: 'avaliacao_lider', data: dados.data,
+      titulo: dados.parecer ? 'Parecer: ' + dados.parecer : 'Avaliação do líder', responsavel: dados.lider, campos });
+    if (error) {
+      mostrarToast(error.message.includes('row-level') ? 'Sem permissão para avaliar esta pessoa.' : 'Erro ao salvar: ' + error.message, true);
+      btn.disabled = false; btn.textContent = 'Salvar registro ↓'; return;
     }
     mostrarToast('✓ Avaliação registrada com sucesso!', false);
     setTimeout(() => window.location.href='../index.html', 2500);
@@ -543,8 +555,8 @@ async function salvar() {
     btn.disabled = false; btn.textContent = 'Salvar registro ↓';
   }
 }
-document.addEventListener('DOMContentLoaded', () => {
-  ZFAuth.esqueci('https://script.google.com/macros/s/AKfycbyzI5AplyuA2-mc8G8S2zCiC1yj-g60zCJ30YdS8S4IlyXNz_Rg_fuqXmkMnLN_5jcbhQ/exec', document.querySelector('#tela-login button'), () => document.getElementById('login-usuario').value.trim());
+document.addEventListener('DOMContentLoaded', async () => {
+  mostrarConteudo(await window.ZFBanco.carregar());
 });
 </script>
 </div>

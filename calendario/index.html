@@ -403,7 +403,7 @@
 <div class="ov" id="ov-login" role="dialog" aria-modal="true" aria-labelledby="t-login">
   <form class="dlg" id="f-login">
     <h3 id="t-login">Área do RH</h3>
-    <input id="l-user" placeholder="usuário" autocomplete="username" required>
+    <input id="l-user" type="email" placeholder="e-mail (o mesmo login da Área do RH)" autocomplete="username" required>
     <input id="l-pass" type="password" placeholder="senha" autocomplete="current-password" required>
     <div class="erro" id="l-erro"></div>
     <div class="btns"><button type="button" data-fechar>Cancelar</button><button class="pri" type="submit">Entrar</button></div>
@@ -419,13 +419,10 @@
   </form>
 </div>
 
-<script src="../assets/zf-auth.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../assets/zf-banco.js"></script>
 <script>
-  // API do calendário (sem desligados + endomarketing). Se falhar, usa a fonte antiga.
-  const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwcNJ3OJZViNOl-F1LIYUmtPhN49BKtGRS7JXXPtCZV7rRNmGJ9D5M-pbKO21VpPtF8/exec';
-  const FONTE_ANTIGA = 'https://script.google.com/macros/s/AKfycbzGKY4jACd0Zp-U1mTZ63dImg8Kj7ZrDTRKn3U-SBGNZrRUaq_tRasCSDvr5Z_vsfnkyA/exec';
-  // Login do RH: o mesmo do Portal (script de Solicitações)
-  const LOGIN_URL = 'https://script.google.com/macros/s/AKfycbyzI5AplyuA2-mc8G8S2zCiC1yj-g60zCJ30YdS8S4IlyXNz_Rg_fuqXmkMnLN_5jcbhQ/exec';
+  // Tudo vem do banco do Portal de RH: pessoas e datas (público) e ações de endomarketing (só RH, com o login da Área do RH).
 
   const MESES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
   const MESES_CURTO = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
@@ -470,16 +467,6 @@
   }
 
   /* ---------- carregar ---------- */
-  // fetch com limite de tempo: se o Google demorar, tenta de novo e depois usa a fonte antiga
-  async function buscar(url, ms) {
-    const ctl = new AbortController();
-    const t = setTimeout(() => ctl.abort(), ms);
-    try { const r = await fetch(url, { signal: ctl.signal, cache: 'no-store' }); return await r.json(); }
-    finally { clearTimeout(t); }
-  }
-
-  // Pessoas (aniversários, admissões, férias e folgas) vêm do banco do Portal de RH GoTrampo.
-  // Datas comemorativas e ações de endomarketing continuam no Apps Script do calendário.
   const BANCO_URL = 'https://olvpwjrtbxisapyuiejw.supabase.co/rest/v1/rpc/portal_calendario';
   const BANCO_CHAVE = 'sb_publishable_ZHC16g2ZLNEHbGE__5F8Mg_KxiDBBrr'; // chave pública: o banco só libera esta consulta
   async function buscarBanco(ms) {
@@ -492,41 +479,29 @@
       return await r.json();
     } finally { clearTimeout(t); }
   }
-
+  const Z = window.ZFBanco;
+  async function carregarAcoes() {
+    const { data, error } = await Z.sb.from('acoes_endomarketing').select('id,data_chave,texto,status,ordem').eq('empresa_id', Z.empresa.id);
+    if (error) throw error;
+    dados.acoes = (data || []).map(a => ({ id: a.id, data: a.data_chave, texto: a.texto, status: a.status, ordem: a.ordem }));
+  }
   async function loadData() {
-    const sessao = ZFAuth.sessao(LOGIN_URL);
-    const url = SCRIPT_URL + (sessao ? '?sessao=' + encodeURIComponent(sessao) : '');
-    const pBanco = buscarBanco(10000).catch(() => null);
-    const pScript = (async () => {
-      try { return await buscar(url, 12000); }
-      catch (e1) { return await buscar(url + (url.includes('?') ? '&' : '?') + 'r=' + Date.now(), 15000); }
-    })().catch(() => null);
-    // Mostra logo o que vem do banco; as datas comemorativas e ações entram quando o script responder
-    const banco = await pBanco;
-    if (banco && banco.ok) {
-      dados = { comemorativas: [], acoes: [], rh: false, aniversarios: banco.aniversarios, admissoes: banco.admissoes, ferias: banco.ferias };
-      render();
+    let banco = null;
+    try { banco = await buscarBanco(10000); } catch (e1) { try { banco = await buscarBanco(15000); } catch (e2) {} }
+    if (!banco || !banco.ok) {
+      $('cal-grid').innerHTML = '<div class="loading">Erro ao carregar dados. Tente novamente.</div>';
+      $('events-list').innerHTML = '<div class="loading">Erro ao carregar dados.</div>';
+      return;
     }
-    const script = await pScript;
-    let d = null;
-    if (script && script.ok) d = script;
-    if (banco && banco.ok) {
-      d = Object.assign(d || { comemorativas: [], acoes: [], rh: false }, {
-        aniversarios: banco.aniversarios, admissoes: banco.admissoes, ferias: banco.ferias });
-    }
-    if (!d) {
-      try {
-        d = await buscar(FONTE_ANTIGA, 20000);
-        d.comemorativas = []; d.acoes = []; d.rh = false;
-      } catch (e2) {
-        $('cal-grid').innerHTML = '<div class="loading">Erro ao carregar dados. Tente novamente.</div>';
-        $('events-list').innerHTML = '<div class="loading">Erro ao carregar dados.</div>';
-        return;
-      }
-    }
-    dados = d;
-    if (sessao && script && script.ok && !script.rh) ZFAuth.sair(LOGIN_URL);
-    ehRH = !!(script && script.rh);
+    dados = { aniversarios: banco.aniversarios, admissoes: banco.admissoes, ferias: banco.ferias, acoes: [],
+      comemorativas: (banco.comemorativas || []).map(c => ({ ...c, chave: c.chave, idData: c.id })) };
+    ehRH = false;
+    render();
+    // RH logado (mesmo login da Área do RH): carrega as ações de endomarketing
+    try {
+      const r = await Z.carregar();
+      if (r === true && ['admin', 'rh'].includes(Z.perfil())) { ehRH = true; await carregarAcoes(); }
+    } catch (e) { ehRH = false; }
     atualizarRH();
     render();
   }
@@ -788,11 +763,28 @@
 
   /* ---------- gravar (só RH) ---------- */
   async function enviar(corpo) {
-    const r = await fetch(SCRIPT_URL, { method: 'POST', body: JSON.stringify(ZFAuth.comSessao(LOGIN_URL, corpo)) });
-    const d = await r.json();
-    if (d.semAcesso) { ehRH = false; ZFAuth.sair(LOGIN_URL); atualizarRH(); render(); throw new Error('Sua sessão expirou. Entre de novo na Área do RH.'); }
-    if (!d.ok) throw new Error(d.erro || 'Não foi possível salvar.');
-    return d;
+    const sb = Z.sb, quem = (Z.minhaPessoa() || {}).nome || (Z.user && Z.user.email) || 'RH';
+    const ok = ({ data, error }) => { if (error) throw new Error(error.message.includes('row-level') ? 'Sem permissão. Entre de novo na Área do RH.' : error.message); return data; };
+    if (corpo.acao === 'salvarAcao') {
+      if (corpo.id) { ok(await sb.from('acoes_endomarketing').update({ texto: corpo.texto, atualizado_por: quem, atualizado_em: new Date().toISOString() }).eq('id', corpo.id)); return { id: corpo.id }; }
+      const n = ok(await sb.from('acoes_endomarketing').insert({ empresa_id: Z.empresa.id, data_chave: corpo.data, texto: corpo.texto, ordem: corpo.ordem, atualizado_por: quem }).select('id').single());
+      return { id: n.id };
+    }
+    if (corpo.acao === 'statusAcao') { ok(await sb.from('acoes_endomarketing').update({ status: corpo.status, atualizado_por: quem, atualizado_em: new Date().toISOString() }).eq('id', corpo.id)); return {}; }
+    if (corpo.acao === 'excluirAcao') { ok(await sb.from('acoes_endomarketing').delete().eq('id', corpo.id)); return {}; }
+    if (corpo.acao === 'salvarData') {
+      if (!corpo.nome || !(corpo.dia >= 1 && corpo.dia <= 31) || !(corpo.mes >= 1 && corpo.mes <= 12)) throw new Error('Confira o nome, o dia e o mês.');
+      const chave = 'empresa-' + crypto.randomUUID().slice(0, 8);
+      const n = ok(await sb.from('datas_comemorativas').insert({ empresa_id: Z.empresa.id, chave, nome: corpo.nome, dia: corpo.dia, mes: corpo.mes, propria: true }).select('id').single());
+      return { id: n.id, chave };
+    }
+    if (corpo.acao === 'excluirData') {
+      const c = (dados.comemorativas || []).find(x => x.id === corpo.id);
+      if (c) ok(await sb.from('acoes_endomarketing').delete().eq('empresa_id', Z.empresa.id).eq('data_chave', c.chave));
+      ok(await sb.from('datas_comemorativas').delete().eq('id', corpo.id));
+      return {};
+    }
+    throw new Error('Ação desconhecida.');
   }
   const acaoPorId = id => (dados.acoes || []).find(a => a.id === id);
   async function tentar(fn) {
@@ -860,15 +852,17 @@
   document.querySelectorAll('.ov').forEach(o => o.addEventListener('click', e => { if (e.target === o) o.classList.remove('open'); }));
 
   $('rh-btn').addEventListener('click', () => {
-    if (ehRH) { ZFAuth.sair(LOGIN_URL); ehRH = false; dados.acoes = []; atualizarRH(); render(); return; }
-    $('l-erro').textContent = ''; ZFAuth.aquecer(LOGIN_URL); abrir('ov-login');
+    if (ehRH) { Z.sair(); ehRH = false; dados.acoes = []; atualizarRH(); render(); return; }
+    $('l-erro').textContent = ''; abrir('ov-login');
   });
   $('f-login').addEventListener('submit', async e => {
     e.preventDefault();
     $('l-erro').textContent = '';
-    const d = await ZFAuth.login(LOGIN_URL, $('l-user').value.trim(), $('l-pass').value);
-    if (!d || !d.ok) { $('l-erro').textContent = (d && d.erro) || 'Não foi possível entrar.'; return; }
-    if (d.perfil !== 'rh') { ZFAuth.sair(LOGIN_URL); $('l-erro').textContent = 'Este acesso é só para o RH.'; return; }
+    let r;
+    try { r = await Z.entrar($('l-user').value.trim(), $('l-pass').value); }
+    catch (err) { $('l-erro').textContent = err.message; return; }
+    if (r !== true) { $('l-erro').textContent = Z.mensagemAcesso(r); return; }
+    if (!['admin', 'rh'].includes(Z.perfil())) { $('l-erro').textContent = 'As ações de endomarketing são só para o RH.'; return; }
     $('l-pass').value = '';
     fechar($('f-login'));
     await loadData();

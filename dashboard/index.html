@@ -113,14 +113,17 @@
 </div>
 
 <script>
-  const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzblEIQor7UuPFzO6Ga2UREXjYYkeiCNXtsom4XjCFSUbb9hI7S-djhgi6WioNGSJ2k/exec';
+  // Números da equipe calculados no banco do Portal de RH GoTrampo (só agregados; nada pessoal)
+  const BANCO_URL = 'https://olvpwjrtbxisapyuiejw.supabase.co/rest/v1/rpc/portal_perfil_equipe';
+  const BANCO_CHAVE = 'sb_publishable_ZHC16g2ZLNEHbGE__5F8Mg_KxiDBBrr';
 
   const CORES = ['#4A7C59','#6aab7e','#8dc4a0','#b2d9c2','#d5ece0','#2d5438','#1a3d28','#9fc5b0','#5c9474','#3d7a5a'];
   const CORES_PIZZA = ['#4A7C59','#6aab7e','#9fc5b0','#d5ece0','#2d5438','#b2d9c2'];
 
   async function carregar() {
     try {
-      const r = await fetch(`${SCRIPT_URL}?acao=publico`);
+      const r = await fetch(BANCO_URL, { method: 'POST', cache: 'no-store',
+        headers: { apikey: BANCO_CHAVE, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_slug: 'zenfisio' }) });
       const d = await r.json();
       if (!d.ok) throw new Error(d.erro);
       renderizar(d);

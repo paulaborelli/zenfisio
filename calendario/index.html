@@ -478,28 +478,49 @@
     finally { clearTimeout(t); }
   }
 
+  // Pessoas (aniversários, admissões, férias e folgas) vêm do banco do Portal de RH GoTrampo.
+  // Datas comemorativas e ações de endomarketing continuam no Apps Script do calendário.
+  const BANCO_URL = 'https://olvpwjrtbxisapyuiejw.supabase.co/rest/v1/rpc/portal_calendario';
+  const BANCO_CHAVE = 'sb_publishable_ZHC16g2ZLNEHbGE__5F8Mg_KxiDBBrr'; // chave pública: o banco só libera esta consulta
+  async function buscarBanco(ms) {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), ms);
+    try {
+      const r = await fetch(BANCO_URL, { method: 'POST', signal: ctl.signal, cache: 'no-store',
+        headers: { apikey: BANCO_CHAVE, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_slug: 'zenfisio' }) });
+      if (!r.ok) throw new Error('banco ' + r.status);
+      return await r.json();
+    } finally { clearTimeout(t); }
+  }
+
   async function loadData() {
     const sessao = ZFAuth.sessao(LOGIN_URL);
     const url = SCRIPT_URL + (sessao ? '?sessao=' + encodeURIComponent(sessao) : '');
-    try {
-      let d;
-      try { d = await buscar(url, 12000); }
-      catch (e1) { d = await buscar(url + (url.includes('?') ? '&' : '?') + 'r=' + Date.now(), 15000); }
-      if (!d.ok) throw new Error(d.erro || 'erro');
-      dados = d;
-      if (sessao && !d.rh) ZFAuth.sair(LOGIN_URL);
-      ehRH = !!d.rh;
-    } catch (e) {
+    const pBanco = buscarBanco(10000).catch(() => null);
+    const pScript = (async () => {
+      try { return await buscar(url, 12000); }
+      catch (e1) { return await buscar(url + (url.includes('?') ? '&' : '?') + 'r=' + Date.now(), 15000); }
+    })().catch(() => null);
+    const [banco, script] = await Promise.all([pBanco, pScript]);
+    let d = null;
+    if (script && script.ok) d = script;
+    if (banco && banco.ok) {
+      d = Object.assign(d || { comemorativas: [], acoes: [], rh: false }, {
+        aniversarios: banco.aniversarios, admissoes: banco.admissoes, ferias: banco.ferias });
+    }
+    if (!d) {
       try {
-        dados = await buscar(FONTE_ANTIGA, 20000);
-        dados.comemorativas = []; dados.acoes = [];
-        ehRH = false;
+        d = await buscar(FONTE_ANTIGA, 20000);
+        d.comemorativas = []; d.acoes = []; d.rh = false;
       } catch (e2) {
         $('cal-grid').innerHTML = '<div class="loading">Erro ao carregar dados. Tente novamente.</div>';
         $('events-list').innerHTML = '<div class="loading">Erro ao carregar dados.</div>';
         return;
       }
     }
+    dados = d;
+    if (sessao && script && script.ok && !script.rh) ZFAuth.sair(LOGIN_URL);
+    ehRH = !!(script && script.rh);
     atualizarRH();
     render();
   }

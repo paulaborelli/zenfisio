@@ -501,7 +501,13 @@
       try { return await buscar(url, 12000); }
       catch (e1) { return await buscar(url + (url.includes('?') ? '&' : '?') + 'r=' + Date.now(), 15000); }
     })().catch(() => null);
-    const [banco, script] = await Promise.all([pBanco, pScript]);
+    // Mostra logo o que vem do banco; as datas comemorativas e ações entram quando o script responder
+    const banco = await pBanco;
+    if (banco && banco.ok) {
+      dados = { comemorativas: [], acoes: [], rh: false, aniversarios: banco.aniversarios, admissoes: banco.admissoes, ferias: banco.ferias };
+      render();
+    }
+    const script = await pScript;
     let d = null;
     if (script && script.ok) d = script;
     if (banco && banco.ok) {

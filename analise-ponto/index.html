@@ -398,7 +398,7 @@
         <h2>Visão geral do mês</h2>
         <div class="kpi-grid" id="kpiGrid"></div>
         <div style="margin-top:1.25rem; display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
-          <button class="secondary" onclick="dispararRelatorio()">📧 Enviar resumo por e-mail</button>
+          <button class="secondary" onclick="dispararRelatorio()">📧 Enviar relatório por e-mail</button>
           <button class="secondary" onclick="imprimirRelatorio()">🖨️ Imprimir relatório deste mês</button>
           <span class="status-msg" id="statusRelatorio"></span>
         </div>
@@ -2002,21 +2002,17 @@ function imprimirRelatorio() {
 }
 
 async function dispararRelatorio() {
-  // O envio automático volta quando o e-mail próprio do sistema estiver configurado.
-  // Por enquanto: abre o programa de e-mail com o resumo do mês; o relatório completo sai pelo botão Imprimir (Salvar como PDF).
   const statusEl = document.getElementById('statusRelatorio');
   if (!mesAtivo || !historico[mesAtivo]) { statusEl.textContent = 'Selecione um mês (aba no topo) antes de enviar o relatório.'; return; }
-  const k = historico[mesAtivo].kpis || {};
-  const n = v => (v == null || isNaN(v)) ? '—' : Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
-  const corpo = [
-    `Resumo da análise de ponto — ${formatarLabelMes(mesAtivo)}`, '',
-    `Faltas (média): ${n(k.faltaMedia)}%`,
-    `Ajustes no ponto: ${n(k.totalAjustes)}`,
-    `Banco de horas da equipe: ${n((k.bancoTotalEmpresa || 0) / 60)} h`, '',
-    'O relatório completo vai em anexo (PDF gerado pelo botão "Imprimir relatório deste mês").'
-  ].join('\n');
-  location.href = 'mailto:rh@zenfisio.com?subject=' + encodeURIComponent('Análise de ponto — ' + formatarLabelMes(mesAtivo)) + '&body=' + encodeURIComponent(corpo);
-  statusEl.textContent = 'Abri o seu programa de e-mail com o resumo. Para anexar o relatório completo, use "Imprimir" e salve como PDF.';
+  statusEl.textContent = 'Enviando...';
+  try {
+    const { data, error } = await Z.sb.rpc('rh_enviar_ponto', { p_mes: mesAtivo, p_empresa: Z.empresa.id });
+    if (error) throw error;
+    if (!data || !data.ok) throw new Error((data && data.erro) || 'Não foi possível enviar.');
+    statusEl.textContent = `Relatório de ${formatarLabelMes(mesAtivo)} enviado para ${data.para}.`;
+  } catch (e) {
+    statusEl.textContent = 'Não foi possível enviar: ' + (e.message || e);
+  }
 }
 
 // ---------- DETALHE POR COLABORADOR ----------

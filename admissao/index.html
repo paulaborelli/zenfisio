@@ -72,6 +72,7 @@ body{font-family:"DM Sans",sans-serif;background:var(--bg);color:var(--text);pad
   .back-btn:hover { background: #EAF2EC; }
   @media print { .back-btn { display: none !important; } }
   </style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
   <a class="back-btn" href="../index.html">← Início</a>
@@ -458,7 +459,10 @@ body{font-family:"DM Sans",sans-serif;background:var(--bg);color:var(--text);pad
 </div>
 
 <script>
-const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbx6jSF6uqsxoA1a4iJtLMqcIDenmOszini4Z3BuXqA77ENbqWC4QuyKHRrIOqRnKKxn-Q/exec';
+// A ficha e os documentos vão direto para o banco do Portal de RH (Área do RH → Admissões).
+// Documentos ficam num armazenamento privado: só o RH da empresa consegue abrir.
+const BANCO = supabase.createClient('https://olvpwjrtbxisapyuiejw.supabase.co', 'sb_publishable_ZHC16g2ZLNEHbGE__5F8Mg_KxiDBBrr',
+  { auth: { persistSession: false, autoRefreshToken: false } }); // chave pública; envio sempre como visitante
 
 let filhosVal = '';
 let ctpsVal = '';
@@ -658,7 +662,7 @@ async function coletarAnexos() {
     const input = document.getElementById(id);
     if (input && input.files.length) {
       const f = input.files[0];
-      anexos[id] = { nome: f.name, tipo: f.type, base64: await fileToBase64(f) };
+      anexos[id] = f;
     }
   }
 
@@ -675,7 +679,7 @@ async function coletarAnexos() {
     for (const inp of inputs) {
       if (inp.files.length) {
         const f = inp.files[0];
-        lista.push({ nome: f.name, tipo: f.type, base64: await fileToBase64(f) });
+        lista.push(f);
       }
     }
     if (lista.length) anexos[chave] = lista;
@@ -722,27 +726,39 @@ async function enviar() {
     cpf: g('cpf'), pis: g('pis'), pis_data: g('pis_data'),
     titulo: g('titulo'), zona: g('zona'), secao: g('secao'),
     raca: racaVal, instrucao: g('instrucao'), primeiro_emprego: primeiroVal,
-    data_envio: new Date().toLocaleDateString('pt-BR'),
-    anexos: anexos
+    data_envio: new Date().toISOString().slice(0,10)
   };
 
-  btn.textContent = 'Enviando...';
-
-  fetch(SCRIPT_URL, {
-    method: 'POST', mode: 'no-cors',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify(dados)
-  }).then(() => {
+  btn.textContent = 'Enviando a ficha...';
+  try {
+    Object.keys(dados).forEach(k => { if (dados[k] === '' || dados[k] == null) delete dados[k]; });
+    const { data: r, error } = await BANCO.rpc('portal_admissao', { p_slug: 'zenfisio', p: dados });
+    if (error || !r || !r.ok) throw new Error((r && r.erro) || 'Erro ao enviar a ficha.');
+    // documentos, um por um
+    const arquivos = [];
+    Object.entries(anexos).forEach(([campo, v]) => (Array.isArray(v) ? v : [v]).forEach(f => arquivos.push([campo, f])));
+    const enviados = [], falharam = [];
+    for (let i = 0; i < arquivos.length; i++) {
+      const [campo, f] = arquivos[i];
+      btn.textContent = `Enviando documentos (${i + 1}/${arquivos.length})...`;
+      const limpo = f.name.normalize('NFD').replace(/\p{M}/gu, '').replace(/[^\w.\-]+/g, '_').slice(-80);
+      const caminho = `${r.empresa}/admissao/${r.id}/${campo}-${Date.now()}-${limpo}`;
+      const { error: eUp } = await BANCO.storage.from('documentos').upload(caminho, f, { contentType: f.type || undefined });
+      if (eUp) falharam.push(f.name); else enviados.push({ campo, nome: f.name, caminho });
+    }
+    if (enviados.length) await BANCO.rpc('portal_admissao_docs', { p_id: r.id, p_docs: enviados });
     const semExame = !document.getElementById('doc_exame_admissional').files.length;
-    document.getElementById('success-sub').innerHTML = semExame
-      ? 'Obrigada! O RH da ZenFisio receberá seus dados e os documentos anexados. <strong>Atenção:</strong> você não anexou o Exame Admissional — o envio pelo WhatsApp ao RH é obrigatório e impreterível antes do início das atividades.'
-      : 'Obrigada! O RH da ZenFisio receberá seus dados e os documentos anexados. Se ainda faltar algum outro documento, você pode enviá-lo pelo WhatsApp ao RH.';
+    document.getElementById('success-sub').innerHTML =
+      (falharam.length ? '<strong>Atenção:</strong> não consegui enviar ' + falharam.length + ' arquivo(s): ' + falharam.map(n => n.replace(/[<>&]/g, '')).join(', ') + '. Mande esses pelo WhatsApp ao RH.<br><br>' : '') +
+      (semExame
+        ? 'Obrigada! O RH da ZenFisio recebeu seus dados e os documentos anexados. <strong>Atenção:</strong> você não anexou o Exame Admissional — envie pelo WhatsApp ao RH assim que tiver.'
+        : 'Obrigada! O RH da ZenFisio recebeu seus dados e os documentos anexados. Se ainda faltar algum documento, você pode enviá-lo pelo WhatsApp ao RH.');
     document.getElementById('form-area').style.display = 'none';
     document.getElementById('success-screen').style.display = 'flex';
-  }).catch(() => {
+  } catch (e) {
     btn.textContent = 'Enviar ficha →'; btn.disabled = false;
-    alert('Erro ao enviar. Verifique sua conexão e tente novamente.');
-  });
+    alert(e.message || 'Erro ao enviar. Verifique sua conexão e tente novamente.');
+  }
 }
 
 // Capitalizar primeira letra de cada palavra (com suporte a acentos)

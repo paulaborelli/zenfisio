@@ -469,7 +469,9 @@
 </div>
 
 <script>
-  const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzv1yC_ghHErkydUWPmU6jMQsgnXj4lyaNzbM8fxbhGOyzbCXXxc-QXcxf8_Gw-yGgTJg/exec';
+  // A entrevista vai direto para o banco do Portal de RH (Área do RH → Desligamentos)
+  const BANCO_URL = 'https://olvpwjrtbxisapyuiejw.supabase.co/rest/v1/rpc/portal_entrevista_desligamento';
+  const BANCO_CHAVE = 'sb_publishable_ZHC16g2ZLNEHbGE__5F8Mg_KxiDBBrr'; // chave pública: só permite enviar a entrevista
 
   let tipoDesl = '';
   let voltaria = '';
@@ -564,19 +566,20 @@
     btn.textContent = 'Enviando...';
     btn.disabled = true;
 
-    fetch(SCRIPT_URL, {
+    fetch(BANCO_URL, {
       method: 'POST',
-      mode: 'no-cors',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({tipo: 'entrevista', ...r})
-    }).then(() => {
+      headers: { apikey: BANCO_CHAVE, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_slug: 'zenfisio', p: r })
+    }).then(async resp => {
+      const d = await resp.json().catch(() => null);
+      if (!resp.ok || !d || !d.ok) throw new Error((d && d.erro) || 'Erro ao enviar.');
       document.querySelector('.page-wrap > *:not(#success-screen)') ;
       document.querySelectorAll('.card, .intro-card, .form-footer').forEach(el => el.style.display = 'none');
       document.getElementById('success-screen').style.display = 'flex';
-    }).catch(() => {
+    }).catch(e => {
       btn.textContent = 'Enviar entrevista';
       btn.disabled = false;
-      alert('Erro ao enviar. Verifique sua conexão e tente novamente.');
+      alert(e.message || 'Erro ao enviar. Verifique sua conexão e tente novamente.');
     });
   }
 </script>

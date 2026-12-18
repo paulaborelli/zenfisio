@@ -80,8 +80,9 @@
         <input type="text" id="nome" placeholder="Nome completo" required>
       </div>
       <div class="field">
-        <label>Data <span class="required-star">*</span></label>
+        <label>Data de hoje (data da resposta) <span class="required-star">*</span></label>
         <input type="date" id="data" required>
+        <script>document.getElementById('data').value = new Date().toISOString().slice(0,10);</script>
       </div>
     </div>
     <div class="grid-2">

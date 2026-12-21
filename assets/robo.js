@@ -17,6 +17,7 @@
       if (botao) caixaDoBotao.set(botao, el);
       const pai = el.parentElement, st = pai && getComputedStyle(pai);
       if (st && st.display.includes('flex') && !st.flexDirection.startsWith('column') && pai.children.length >= 2) {
+        el.style.justifyContent = st.justifyContent === 'normal' ? 'center' : st.justifyContent;
         pai.parentElement.insertBefore(el, pai);
       }
     });
@@ -31,7 +32,13 @@
     organizar();
     document.querySelectorAll('.zf-robo').forEach(el => {
       if (widgets.has(el)) return;
-      widgets.set(el, turnstile.render(el, { sitekey: SITE_KEY, language: 'pt-br', theme: 'light' }));
+      let tentativas = 0;
+      const id = turnstile.render(el, {
+        sitekey: SITE_KEY, language: 'pt-br', theme: 'light', 'refresh-expired': 'auto',
+        // falha passageira da Cloudflare: tenta de novo sozinha algumas vezes
+        'error-callback': () => { if (tentativas++ < 4) setTimeout(() => turnstile.reset(id), 2500); return true; },
+      });
+      widgets.set(el, id);
     });
   };
   const s = document.createElement('script');

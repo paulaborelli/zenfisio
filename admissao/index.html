@@ -73,6 +73,7 @@ body{font-family:"DM Sans",sans-serif;background:var(--bg);color:var(--text);pad
   @media print { .back-btn { display: none !important; } }
   </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../assets/robo.js"></script>
 </head>
 <body>
   <a class="back-btn" href="../index.html">← Início</a>
@@ -443,6 +444,7 @@ body{font-family:"DM Sans",sans-serif;background:var(--bg);color:var(--text);pad
     </div>
 
     <div class="form-footer">
+      <div class="zf-robo"></div>
       <button class="btn-primary" id="btn-enviar" onclick="enviar()">Enviar ficha →</button>
     </div>
 
@@ -732,8 +734,8 @@ async function enviar() {
   btn.textContent = 'Enviando a ficha...';
   try {
     Object.keys(dados).forEach(k => { if (dados[k] === '' || dados[k] == null) delete dados[k]; });
-    const { data: r, error } = await BANCO.rpc('portal_admissao', { p_slug: 'zenfisio', p: dados });
-    if (error || !r || !r.ok) throw new Error((r && r.erro) || 'Erro ao enviar a ficha.');
+    const r = await zfEnviar('portal_admissao', { p_slug: 'zenfisio', p: dados }, btn);
+    if (!r.ok) throw new Error(r.erro || 'Erro ao enviar a ficha.');
     // documentos, um por um
     const arquivos = [];
     Object.entries(anexos).forEach(([campo, v]) => (Array.isArray(v) ? v : [v]).forEach(f => arquivos.push([campo, f])));

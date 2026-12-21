@@ -53,6 +53,7 @@
   @media print { .no-print { display: none !important; } }
   @media (max-width: 600px) { .grid-2 { grid-template-columns: 1fr; } }
 </style>
+<script src="../assets/robo.js"></script>
 </head>
 <body>
 <a href="../index.html" style="position:fixed;top:1rem;left:1rem;z-index:9999;display:inline-flex;align-items:center;gap:6px;font-family:'DM Sans',sans-serif;font-size:0.82rem;font-weight:600;color:#4A7C59;text-decoration:none;padding:6px 14px;border-radius:8px;border:1.5px solid #4A7C59;background:white;box-shadow:0 2px 6px rgba(0,0,0,0.08);transition:background 0.15s;" onmouseover="this.style.background='#EAF2EC'" onmouseout="this.style.background='white'" class="no-print">← Início</a>
@@ -231,6 +232,7 @@
 
   <div class="form-footer no-print">
     <button class="btn btn-ghost" onclick="window.print()">Imprimir / PDF</button>
+    <div class="zf-robo"></div>
     <button class="btn btn-primary" id="btn-salvar" onclick="salvar()">Salvar registro ↓</button>
   </div>
 </div>
@@ -307,10 +309,8 @@ async function salvar() {
       ['q3','Relacionamento Colegas'],['q4','Apoio dos Colegas'],['q5','Relacionamento Líder'],['ajudaLider','Como o Líder Pode Ajudar'],
       ['treinamento','Treinamento'],['sugestao','Sugestões'],['q7','Deseja Seguir']];
     const campos = L.map(([k, l]) => [l, dados[k]]).filter(([, v]) => v && String(v).trim());
-    const r = await fetch(BANCO_URL, { method: 'POST', headers: { apikey: BANCO_CHAVE, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ p_slug: 'zenfisio', p: { nome: dados.nome, data: dados.data, responsavel: dados.responsavel, campos } }) });
-    const resp = await r.json().catch(() => null);
-    if (!r.ok || !resp || !resp.ok) throw new Error((resp && resp.erro) || 'Erro ao salvar.');
+    const resp = await zfEnviar('portal_autoavaliacao', { p_slug: 'zenfisio', p: { nome: dados.nome, data: dados.data, responsavel: dados.responsavel, campos } }, document.getElementById('btn-salvar'));
+    if (!resp.ok) throw new Error(resp.erro || 'Erro ao salvar.');
     mostrarToast('✓ Avaliação registrada com sucesso!', false);
     setTimeout(() => window.location.href='../index.html', 2500);
   } catch(e) {

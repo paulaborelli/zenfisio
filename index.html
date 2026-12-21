@@ -85,6 +85,7 @@
   .btn-fechar { margin-top: 1.5rem; padding: 10px 28px; background: var(--accent); color: white; border: none; border-radius: var(--radius-sm); font-family: 'DM Sans', sans-serif; font-size: 0.9rem; font-weight: 600; cursor: pointer; transition: background 0.15s; }
   .btn-fechar:hover { background: #3a6347; }
 </style>
+<script src="assets/robo.js"></script>
 </head>
 <body>
 <div class="wrap">
@@ -398,6 +399,7 @@
         <textarea id="ouv-mensagem" placeholder="Escreva sua mensagem aqui..." maxlength="2000" oninput="atualizarContador()"></textarea>
         <div class="form-contador"><span id="contador">0</span>/2000</div>
       </div>
+      <div class="zf-robo"></div>
       <button class="btn-enviar" id="btn-enviar" onclick="enviarOuvidoria()">Enviar mensagem</button>
     </div>
     <div class="modal-sucesso" id="modal-sucesso">
@@ -523,7 +525,7 @@
     btn.textContent = 'Enviando...';
 
     try {
-      const d = await banco('portal_ouvidoria', { p_slug: 'zenfisio', p: { nome, categorias: categoriasSelecionadas, mensagem } });
+      const d = await zfEnviar('portal_ouvidoria', { p_slug: 'zenfisio', p: { nome, categorias: categoriasSelecionadas, mensagem } }, btn);
       if (!d.ok) throw new Error(d.erro || 'Erro ao enviar. Tente novamente.');
       document.getElementById('ouv-protocolo').textContent = d.protocolo;
       document.getElementById('modal-form').style.display = 'none';

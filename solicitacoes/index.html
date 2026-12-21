@@ -76,6 +76,7 @@
     .btn-nova:hover { background: #3a6347; }
     .erro-msg { font-size: 11px; color: #c0392b; margin-top: 4px; display: none; }
   </style>
+<script src="../assets/robo.js"></script>
 </head>
 <body>
 <body>
@@ -142,6 +143,7 @@
         <textarea id="ferias-obs" placeholder="Ex: período anterior programado era 01/06 a 15/06..."></textarea>
       </div>
 
+      <div class="zf-robo"></div>
       <button class="btn-enviar" id="btn-ferias" onclick="enviarFerias()">Enviar solicitação</button>
     </div>
     <div class="sucesso" id="ferias-sucesso">
@@ -222,6 +224,7 @@
         <textarea id="folga-obs" placeholder="Informações adicionais, justificativa..."></textarea>
       </div>
 
+      <div class="zf-robo"></div>
       <button class="btn-enviar" id="btn-folga" onclick="enviarFolga()">Enviar solicitação</button>
     </div>
     <div class="sucesso" id="folga-sucesso">
@@ -238,10 +241,9 @@
   const BANCO_URL = 'https://olvpwjrtbxisapyuiejw.supabase.co/rest/v1/rpc/portal_solicitar';
   const BANCO_CHAVE = 'sb_publishable_ZHC16g2ZLNEHbGE__5F8Mg_KxiDBBrr'; // chave pública: só permite enviar solicitações
   async function enviarBanco(dados) {
-    const r = await fetch(BANCO_URL, { method: 'POST', headers: { apikey: BANCO_CHAVE, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ p_slug: 'zenfisio', p: dados }) });
-    const d = await r.json().catch(() => null);
-    if (!r.ok || !d || !d.ok) throw new Error((d && d.erro) || 'Erro ao enviar. Tente novamente.');
+    const botao = document.getElementById(dados.tipo === 'Folga' ? 'btn-folga' : 'btn-ferias');
+    const d = await zfEnviar('portal_solicitar', { p_slug: 'zenfisio', p: dados }, botao);
+    if (!d.ok) throw new Error(d.erro || 'Erro ao enviar. Tente novamente.');
   }
   const pillSelecionado = {};
 

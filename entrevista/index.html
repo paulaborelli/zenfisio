@@ -298,6 +298,7 @@
     .aval-item { flex-direction: column; align-items: flex-start; }
   }
 </style>
+<script src="../assets/robo.js"></script>
 </head>
 <body>
 
@@ -454,6 +455,7 @@
   </div>
 
   <div class="form-footer">
+    <div class="zf-robo"></div>
     <button class="btn-primary" id="btn-enviar" onclick="enviar()">Enviar entrevista</button>
   </div>
 
@@ -566,13 +568,8 @@
     btn.textContent = 'Enviando...';
     btn.disabled = true;
 
-    fetch(BANCO_URL, {
-      method: 'POST',
-      headers: { apikey: BANCO_CHAVE, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ p_slug: 'zenfisio', p: r })
-    }).then(async resp => {
-      const d = await resp.json().catch(() => null);
-      if (!resp.ok || !d || !d.ok) throw new Error((d && d.erro) || 'Erro ao enviar.');
+    zfEnviar('portal_entrevista_desligamento', { p_slug: 'zenfisio', p: r }, btn).then(d => {
+      if (!d.ok) throw new Error(d.erro || 'Erro ao enviar.');
       document.querySelector('.page-wrap > *:not(#success-screen)') ;
       document.querySelectorAll('.card, .intro-card, .form-footer').forEach(el => el.style.display = 'none');
       document.getElementById('success-screen').style.display = 'flex';

@@ -6,12 +6,29 @@
   const FUNCAO = 'https://olvpwjrtbxisapyuiejw.supabase.co/functions/v1/portal-formulario';
   const CHAVE = 'sb_publishable_ZHC16g2ZLNEHbGE__5F8Mg_KxiDBBrr'; // chave pública
   const widgets = new Map();
+  const caixaDoBotao = new Map();
+
+  // Se a caixa ficou numa linha de botões, leva ela para uma linha própria, acima.
+  function organizar() {
+    document.querySelectorAll('.zf-robo').forEach(el => {
+      if (el.dataset.ok) return;
+      el.dataset.ok = '1';
+      const botao = el.nextElementSibling;
+      if (botao) caixaDoBotao.set(botao, el);
+      const pai = el.parentElement, st = pai && getComputedStyle(pai);
+      if (st && st.display.includes('flex') && !st.flexDirection.startsWith('column') && pai.children.length >= 2) {
+        pai.parentElement.insertBefore(el, pai);
+      }
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', organizar); else organizar();
 
   const css = document.createElement('style');
-  css.textContent = '.zf-robo{display:flex;justify-content:center;margin:16px 0 12px;min-height:65px}';
+  css.textContent = '.zf-robo{display:flex;justify-content:center;width:100%;margin:16px 0 12px;min-height:65px}';
   document.head.appendChild(css);
 
   window.zfRoboPronto = function () {
+    organizar();
     document.querySelectorAll('.zf-robo').forEach(el => {
       if (widgets.has(el)) return;
       widgets.set(el, turnstile.render(el, { sitekey: SITE_KEY, language: 'pt-br', theme: 'light' }));
@@ -23,6 +40,7 @@
   document.head.appendChild(s);
 
   function caixaDo(botao) {
+    if (botao && caixaDoBotao.has(botao)) return caixaDoBotao.get(botao);
     let el = botao && botao.previousElementSibling;
     while (el && !el.classList.contains('zf-robo')) el = el.previousElementSibling;
     return el || (botao && botao.closest('form, .card, .modal, section, div')?.querySelector('.zf-robo')) || document.querySelector('.zf-robo');
